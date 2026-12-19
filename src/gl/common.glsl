@@ -23,10 +23,10 @@ uint hashU(ivec2 p, uint seed) {
 float hash01(ivec2 p, uint seed) { return float(hashU(p, seed)) * (1.0 / 4294967295.0); }
 
 float hashGauss(ivec2 p, uint seed) {
-  float a = hash01(p, seed);
-  float b = hash01(p, seed ^ 0x9e3779b9u);
-  float c = hash01(p, seed ^ 0x85ebca6bu);
-  return (a + b + c - 1.5) * 2.0;
+  uint h1 = hashU(p, seed);
+  uint h2 = pcg(h1);
+  uint h3 = pcg(h2);
+  return ((float(h1) + float(h2) + float(h3)) * (1.0 / 4294967295.0) - 1.5) * 2.0;
 }
 
 float valueNoise(vec2 x, uint seed) {

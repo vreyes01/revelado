@@ -54,7 +54,10 @@ export function videoSize(w: number, h: number): [number, number] {
 export abstract class BaseEngine {
   abstract readonly kind: 'webgpu' | 'webgl2';
   abstract readonly maxDim: number;
+  /** true si se dibuja sin la tarjeta gráfica (modo software): mucho más lento. */
   software = false;
+  /** Nombre de la tarjeta o del dibujante que informa el navegador. */
+  renderer = '';
   protected full: ImageBitmap | null = null;
 
   get fullSize(): [number, number] {
@@ -124,4 +127,6 @@ export abstract class BaseEngine {
     scale: number, srcOrigin?: [number, number], outOrigin?: [number, number]): void;
   abstract export(fx: EffectDef, p: Params, x: Extra, type: string, quality: number, onProgress: (f: number) => void): Promise<Blob>;
   abstract onError(cb: (msg: string) => void): void;
+  /** Espera a que la tarjeta termine lo enviado (solo para medir con ?debug). */
+  abstract finish(): Promise<void>;
 }

@@ -109,7 +109,9 @@ export class Engine extends BaseEngine {
       device = await adapter.requestDevice();
     }
     const engine = new Engine(device, navigator.gpu.getPreferredCanvasFormat());
-    engine.software = Boolean((adapter.info as GPUAdapterInfo & { isFallbackAdapter?: boolean }).isFallbackAdapter);
+    const info = adapter.info as GPUAdapterInfo & { isFallbackAdapter?: boolean };
+    engine.software = Boolean(info.isFallbackAdapter);
+    engine.renderer = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') || 'WebGPU';
     return engine;
   }
 
@@ -136,6 +138,10 @@ export class Engine extends BaseEngine {
     if (!ctx) return null;
     ctx.configure({ device: this.device, format: this.canvasFormat, alphaMode: 'opaque' });
     return ctx;
+  }
+
+  finish(): Promise<void> {
+    return this.device.queue.onSubmittedWorkDone();
   }
 
   onError(cb: (msg: string) => void): void {

@@ -120,3 +120,9 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
   flex: 1; background: #232528; color: var(--text); border: 1px solid var(--line);
   border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px;
 }
+
+.debug {
+  position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px);
+  background: rgba(0, 0, 0, 0.7); color: #9fe39f; font: 12px ui-monospace, monospace;
+  padding: 4px 8px; border-radius: 6px; pointer-events: none;
+}

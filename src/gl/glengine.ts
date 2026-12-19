@@ -75,6 +75,10 @@ export class GLEngine extends BaseEngine {
     this.progs.final = this.program('final', mods.final +
       '\nuniform vec2 flipY;\nvoid main() { vec4 pos = vec4(gl_FragCoord.xy, 0.0, 1.0); if (flipY.x > 0.5) pos.y = flipY.y - pos.y; fragOut = finalPass(pos); }\n');
     this.dummy = this.makeTex(1, 1, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, false);
+    // Si el navegador dibuja sin la tarjeta (SwiftShader u otro software), todo va mucho más lento.
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(this.renderer);
   }
 
   /** Devuelve el motor, o un texto que explica por qué no hay WebGL2. Dibuja en `canvas`. */
@@ -176,6 +180,11 @@ export class GLEngine extends BaseEngine {
   attach(canvas: HTMLCanvasElement): unknown {
     if (canvas === this.canvas) return { main: true };
     return canvas.getContext('2d');
+  }
+
+  finish(): Promise<void> {
+    this.gl.finish();
+    return Promise.resolve();
   }
 
   onError(cb: (msg: string) => void): void {

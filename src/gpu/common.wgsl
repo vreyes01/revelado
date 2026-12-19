@@ -40,10 +40,11 @@ fn hash01(p: vec2i, seed: u32) -> f32 {
 
 // Aproximación gaussiana (suma de tres uniformes), media 0 y desviación ~1.
 fn hashGauss(p: vec2i, seed: u32) -> f32 {
-  let a = hash01(p, seed);
-  let b = hash01(p, seed ^ 0x9e3779b9u);
-  let c = hash01(p, seed ^ 0x85ebca6bu);
-  return (a + b + c - 1.5) * 2.0;
+  // Un hash por punto y dos derivados de él: más barato que tres hashes completos.
+  let h1 = hashU(p, seed);
+  let h2 = pcg(h1);
+  let h3 = pcg(h2);
+  return ((f32(h1) + f32(h2) + f32(h3)) * (1.0 / 4294967295.0) - 1.5) * 2.0;
 }
 
 // Ruido de valor con interpolación quíntica sobre una grilla de celdas.

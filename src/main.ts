@@ -36,6 +36,12 @@ let fullBitmap: ImageBitmap | null = null;
 let fileName = 'foto';
 let previewTex: Source | null = null;
 let previewScale = 1;
+// Vista liviana mientras se arrastra un control: menos píxeles, y al soltar se redibuja completa.
+let draftTex: Source | null = null;
+let draftScale = 1;
+let interactive = false;
+const debug = new URLSearchParams(location.search).has('debug');
+const debugBox = $('debug');
 let thumbTex: Source | null = null;
 let thumbScale = 1;
 const thumbCtx: unknown[] = [];
@@ -170,13 +176,32 @@ function requestFrame() {
   });
 }
 
+/** Cambia la resolución del canvas sin cambiar su tamaño en pantalla. */
+function setCanvasPixels(w: number, h: number) {
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+}
+
 function draw() {
   if (!engine || !viewCtx || !fullBitmap) return;
   const p = params[current.id];
+  const t0 = performance.now();
   if (loupe && loupeTex) {
     engine.render(viewCtx, current, p, extra, loupeTex, 1, loupe.src, loupe.out);
   } else if (previewTex) {
-    engine.render(viewCtx, current, p, extra, previewTex, previewScale);
+    const [OW, OH] = engine.outputSize(current, p);
+    const useDraft = interactive && draftTex !== null;
+    const tex = useDraft ? draftTex! : previewTex;
+    const sc = useDraft ? draftScale : previewScale;
+    setCanvasPixels(Math.max(1, Math.round(OW * sc)), Math.max(1, Math.round(OH * sc)));
+    engine.render(viewCtx, current, p, extra, tex, sc);
+  }
+  if (debug) {
+    engine.finish().then(() => {
+      const ms = performance.now() - t0;
+      debugBox.hidden = false;
+      debugBox.textContent = `${engine!.kind} · ${engine!.renderer} · ${ms.toFixed(1)} ms por cuadro · ${canvas.width}×${canvas.height}${interactive ? ' (arrastrando)' : ''}`;
+    });
   }
 }
 
@@ -206,7 +231,9 @@ function previewFit(): number {
   const maxW = Math.max(200, (stage.width - 32) * dpr);
   const maxH = Math.max(200, (stage.height - 32) * dpr);
   // Se reserva espacio para el marco más alto (instantánea: 107/79 del lado corto).
-  return Math.min(1, maxW / W, maxH / (H * 1.1), 2048 / Math.max(W, H));
+  // En modo software se limita más, porque cada píxel cuesta mucho.
+  const cap = engine!.software ? 1280 : 2048;
+  return Math.min(1, maxW / W, maxH / (H * 1.1), cap / Math.max(W, H));
 }
 
 function sizeCanvasToPreview() {
@@ -231,6 +258,14 @@ async function buildPreview() {
   previewTex = engine.makeSource(bmp);
   previewScale = pw / fullBitmap.width;
   bmp.close();
+  // Copia más chica para dibujar mientras se arrastran los controles.
+  const f = engine.software ? 0.35 : 0.5;
+  const dw = Math.max(1, Math.round(pw * f)), dh = Math.max(1, Math.round(ph * f));
+  const dbmp = await createImageBitmap(fullBitmap, { resizeWidth: dw, resizeHeight: dh, resizeQuality: 'medium' });
+  if (draftTex) engine.freeSource(draftTex);
+  draftTex = engine.makeSource(dbmp);
+  draftScale = dw / fullBitmap.width;
+  dbmp.close();
   if (!loupe) sizeCanvasToPreview();
   requestFrame();
 }
@@ -278,7 +313,8 @@ async function loadFile(file: File) {
   await buildThumbs();
   const mp = (bmp.width * bmp.height) / 1e6;
   info.textContent = `${bmp.width} × ${bmp.height} px (${mp.toFixed(1)} MP)`;
-  setStatus('Listo. Elige un efecto, ajusta y exporta.');
+  if (engine.software) setStatus('Listo, pero el navegador dibuja sin la tarjeta gráfica y va lento. Activa la aceleración por hardware en su configuración.', 'warn');
+  else setStatus('Listo. Elige un efecto, ajusta y exporta.');
 }
 
 function closeLoupe() {
@@ -386,7 +422,9 @@ async function init() {
     setStatus('No se pudo dibujar en la página con la tarjeta gráfica.', 'error');
     return;
   }
-  if (engine.kind === 'webgl2') {
+  if (engine.software && engine.kind === 'webgl2') {
+    setStatus('El navegador está dibujando sin la tarjeta gráfica, por eso va lento. Activa la aceleración por hardware en la configuración del navegador (en Opera GX: Configuración > Navegador > Sistema) y reinícialo.', 'warn');
+  } else if (engine.kind === 'webgl2') {
     setStatus(forceGL
       ? 'Usando WebGL2 (forzado). Elige una foto.'
       : 'Usando la tarjeta gráfica con WebGL2, porque este navegador no entrega WebGPU. Elige una foto.');
@@ -410,6 +448,19 @@ async function init() {
     if (f) loadFile(f);
   });
   canvas.addEventListener('click', toggleLoupe);
+  // Mientras se arrastra un control se dibuja la vista liviana; al soltar, la completa.
+  const panel = $('panel');
+  panel.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).matches('input[type="range"]')) interactive = true;
+  });
+  const endInteractive = () => {
+    if (!interactive) return;
+    interactive = false;
+    requestFrame();
+  };
+  window.addEventListener('pointerup', endInteractive);
+  window.addEventListener('pointercancel', endInteractive);
+  panel.addEventListener('change', endInteractive);
   $('vary').addEventListener('click', () => {
     extra.seed = 1 + Math.floor(Math.random() * 9000);
     requestFrame();
