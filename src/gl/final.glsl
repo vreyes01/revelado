@@ -9,6 +9,11 @@ const uint FX_INSTANT = 2u;
 const uint FX_VHS = 3u;
 const uint FX_DESECHABLE = 4u;
 const uint FX_CCD = 5u;
+const uint FX_DIARIO = 6u;
+const uint FX_CINE = 7u;
+const uint FX_DIAPO = 8u;
+const uint FX_CRUZADO = 9u;
+const uint FX_LOMO = 10u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -28,6 +33,7 @@ struct Emul {
   float sat; float grainCell; float grainAmt; float mono;
   vec3 halTint; float halGain;
   vec3 shadowTint; vec3 highTint; float vig;
+  float dustDark;
 };
 
 Emul emulsion(uint fx) {
@@ -36,7 +42,7 @@ Emul emulsion(uint fx) {
   e.lift = vec3(0.0055, 0.0065, 0.0085); e.top = vec3(0.975, 0.97, 0.96);
   e.sat = 0.92; e.grainCell = 0.00042; e.grainAmt = 1.0; e.mono = 0.0;
   e.halTint = vec3(1.0, 0.30, 0.07); e.halGain = 1.6;
-  e.shadowTint = vec3(1.0); e.highTint = vec3(1.0); e.vig = 1.0;
+  e.shadowTint = vec3(1.0); e.highTint = vec3(1.0); e.vig = 1.0; e.dustDark = 0.0;
   if (fx == FX_PLATA) {
     e.k = vec3(1.06); e.shift = vec3(0.0);
     e.lift = vec3(0.012); e.top = vec3(0.965);
@@ -54,6 +60,34 @@ Emul emulsion(uint fx) {
     e.sat = 1.08; e.grainCell = 0.0006; e.grainAmt = 1.35;
     e.halTint = vec3(1.0, 0.32, 0.08); e.halGain = 1.4;
     e.shadowTint = vec3(0.95, 1.03, 0.98); e.highTint = vec3(1.03, 1.0, 0.95); e.vig = 1.2;
+  } else if (fx == FX_DIARIO) {
+    e.k = vec3(0.98, 0.96, 0.92); e.shift = vec3(0.03, 0.05, -0.04);
+    e.lift = vec3(0.008, 0.012, 0.010); e.top = vec3(0.975, 0.97, 0.945);
+    e.sat = 1.1; e.grainCell = 0.00038; e.grainAmt = 0.9;
+    e.halTint = vec3(1.0, 0.32, 0.08); e.halGain = 1.3;
+    e.shadowTint = vec3(0.96, 1.03, 0.98); e.highTint = vec3(1.03, 1.0, 0.96);
+  } else if (fx == FX_CINE) {
+    e.k = vec3(0.90, 0.90, 0.92); e.shift = vec3(0.0, 0.02, 0.06);
+    e.lift = vec3(0.007, 0.011, 0.015); e.top = vec3(0.97, 0.965, 0.955);
+    e.sat = 0.95; e.grainCell = 0.0005; e.grainAmt = 1.1;
+    e.halTint = vec3(1.0, 0.12, 0.03); e.halGain = 3.0;
+    e.shadowTint = vec3(0.90, 1.02, 1.08); e.highTint = vec3(1.05, 1.0, 0.93);
+  } else if (fx == FX_DIAPO) {
+    e.k = vec3(1.30, 1.30, 1.28); e.shift = vec3(0.0, 0.0, 0.03);
+    e.lift = vec3(0.0025, 0.0025, 0.003); e.top = vec3(0.985, 0.985, 0.98);
+    e.sat = 1.15; e.grainCell = 0.0003; e.grainAmt = 0.6;
+    e.halTint = vec3(1.0, 0.4, 0.12); e.halGain = 0.8; e.dustDark = 1.0;
+  } else if (fx == FX_CRUZADO) {
+    e.k = vec3(1.25, 1.15, 0.85); e.shift = vec3(0.10, 0.18, -0.35);
+    e.lift = vec3(0.010, 0.012, 0.040); e.top = vec3(0.99, 0.99, 0.80);
+    e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
+    e.halTint = vec3(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_LOMO) {
+    e.k = vec3(1.12, 1.10, 1.05); e.shift = vec3(0.02, 0.03, -0.06);
+    e.lift = vec3(0.006, 0.008, 0.012); e.top = vec3(0.98, 0.97, 0.93);
+    e.sat = 1.3; e.grainCell = 0.00055; e.grainAmt = 1.2;
+    e.halTint = vec3(1.0, 0.3, 0.07); e.halGain = 1.2;
+    e.shadowTint = vec3(0.92, 1.0, 1.08); e.highTint = vec3(1.05, 1.02, 0.90); e.vig = 1.8;
   }
   return e;
 }
@@ -74,6 +108,86 @@ float grainOctave(vec2 pf, float cell, uint seed) {
 
 float grainField(vec2 pf, float cell, uint seed) {
   return 1.25 * grainOctave(pf, cell, seed) + 0.55 * grainOctave(pf, cell * 0.5, seed ^ 0x51ed27u);
+}
+
+
+vec3 lightLeak(vec2 uvImg, uint seed) {
+  vec3 total = vec3(0.0);
+  for (uint i = 0u; i < 2u; i++) {
+    uint hs = seed * 7u + i * 131u + 17u;
+    if (i == 1u && hash01(ivec2(9, 9), hs) < 0.5) continue;
+    uint side = uint(hash01(ivec2(1, 1), hs) * 4.0) % 4u;
+    float t0 = 0.15 + 0.7 * hash01(ivec2(2, 2), hs);
+    float d = uvImg.x;
+    float along = uvImg.y;
+    if (side == 1u) d = 1.0 - uvImg.x;
+    if (side == 2u) { d = uvImg.y; along = uvImg.x; }
+    if (side == 3u) { d = 1.0 - uvImg.y; along = uvImg.x; }
+    float reach = 0.06 + 0.12 * hash01(ivec2(3, 3), hs);
+    float width = 0.12 + 0.2 * hash01(ivec2(4, 4), hs);
+    float n = valueNoise(vec2(along * 4.0, d * 3.0) + float(i) * 7.3, hs + 5u) * 0.5 + 0.5;
+    float shape = exp(-d / (reach * (0.6 + 0.8 * n))) * exp(-pow((along - t0) / width, 2.0));
+    vec3 col = mix(vec3(1.0, 0.18, 0.04), vec3(1.0, 0.62, 0.22), exp(-d * 10.0) * 0.8 + 0.2 * n);
+    total += col * shape * (i == 0u ? 1.0 : 0.6);
+  }
+  return total;
+}
+
+float dustCover(vec2 pf, uint seed, float amount) {
+  float px = u.c.z;
+  float cov = 0.0;
+  float C = 0.03;
+  ivec2 cell = ivec2(floor(pf / C));
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      ivec2 q = cell + ivec2(dx, dy);
+      if (hash01(q, seed + 61u) < 0.35 * amount) {
+        vec2 ctr = (vec2(q) + vec2(hash01(q, seed + 62u), hash01(q, seed + 63u))) * C;
+        float rr = C * (0.015 + 0.07 * pow(hash01(q, seed + 64u), 3.0));
+        float ang = hash01(q, seed + 65u) * 6.2831853;
+        float el = 1.0 + 1.5 * hash01(q, seed + 66u);
+        vec2 dv = pf - ctr;
+        vec2 rot = vec2(dv.x * cos(ang) + dv.y * sin(ang), -dv.x * sin(ang) + dv.y * cos(ang));
+        float dist = length(vec2(rot.x, rot.y * el));
+        float edge = rr * (0.8 + 0.4 * valueNoise(dv / (rr * 0.6), seed + 67u));
+        float w = max(px, rr * 0.15);
+        cov = max(cov, (1.0 - smoothstep(edge - w, edge + w, dist)) * min(1.0, rr * 2.0 / px));
+      }
+    }
+  }
+  float C2 = 0.2;
+  ivec2 cell2 = ivec2(floor(pf / C2));
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      ivec2 q = cell2 + ivec2(dx, dy);
+      if (hash01(q, seed + 71u) < 0.25 * amount) {
+        vec2 ctr = (vec2(q) + vec2(hash01(q, seed + 72u), hash01(q, seed + 73u))) * C2;
+        float R = C2 * (0.15 + 0.35 * hash01(q, seed + 74u));
+        float a0 = hash01(q, seed + 75u) * 6.2831853;
+        float span = 0.6 + 1.2 * hash01(q, seed + 76u);
+        vec2 dv = pf - ctr;
+        float da = fract((atan(dv.y, dv.x) - a0) / 6.2831853) * 6.2831853;
+        if (da < span) {
+          float thick = 0.00035 + 0.0004 * hash01(q, seed + 77u);
+          float dist = abs(length(dv) - R);
+          float w = max(px * 0.7, thick * 0.5);
+          float ends = smoothstep(0.0, 0.15, da) * smoothstep(span, span - 0.15, da);
+          cov = max(cov, (1.0 - smoothstep(thick, thick + w, dist)) * min(1.0, thick * 2.0 / px) * ends);
+        }
+      }
+    }
+  }
+  for (int i = 0; i < 3; i++) {
+    uint hs = seed + 81u + uint(i) * 13u;
+    if (hash01(ivec2(i, 0), hs) < 0.45 * amount) {
+      float x = hash01(ivec2(i, 1), hs) * u.imgRect.z * px + 0.002 * sin(pf.y * 9.0 + float(i));
+      float thick = 0.00025 + 0.0003 * hash01(ivec2(i, 2), hs);
+      float dist = abs(pf.x - x);
+      float fade = smoothstep(0.2, 0.6, valueNoise(vec2(pf.y * 6.0, float(i)), hs) * 0.5 + 0.5);
+      cov = max(cov, (1.0 - smoothstep(thick, thick + max(px * 0.7, thick * 0.5), dist)) * min(1.0, thick * 2.0 / px) * fade);
+    }
+  }
+  return clamp(cov, 0.0, 1.0);
 }
 
 vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
@@ -102,7 +216,7 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   if (u.f.z > 0.0) {
     vec3 soft = textureLod(aux2, uvSrc, 0.0).rgb * wb / luma(wb);
     float w = u.f.z * 0.55;
-    if (fx == FX_DESECHABLE) w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r);
+    if (fx == FX_DESECHABLE || fx == FX_LOMO) w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r);
     c = mix(c, soft, clamp(w, 0.0, 1.0));
   }
 
@@ -112,6 +226,8 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
 
   float tv = u.f.y * 1.1 * r * e.vig;
   c *= 1.0 / ((1.0 + tv * tv) * (1.0 + tv * tv));
+
+  if (u.k.x > 0.0) c += lightLeak(uvImg, seed) * u.k.x * 0.9;
 
   float hal = textureLod(aux0, uvSrc, 0.0).r;
   c += e.halTint * hal * u.e.w * e.halGain;
@@ -127,6 +243,10 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   if (fx == FX_PLATA && u.f.w > 0.0) {
     vec3 tint = mix(vec3(0.62, 0.42, 0.25), vec3(1.0, 0.94, 0.82), smoothstep(0.0, 0.7, lf));
     film = mix(film, vec3(lf) * tint * 1.08, u.f.w);
+  }
+  if (fx != FX_PLATA && fx != FX_INSTANT && u.f.w > 0.0) {
+    vec3 aged = film * vec3(1.06, 0.90, 0.80) * 0.92 + vec3(0.045, 0.028, 0.012);
+    film = mix(film, mix(vec3(luma(aged)), aged, 0.85), u.f.w);
   }
   if (fx == FX_INSTANT) {
     float edge = min(min(uvImg.x, 1.0 - uvImg.x), min(uvImg.y, 1.0 - uvImg.y));
@@ -163,6 +283,10 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
     n = vec3(nL * 1.1);
   }
   v += n * (0.028 * u.e.y * e.grainAmt * bell);
+  if (u.k.y > 0.0) {
+    float dcov = dustCover(pf, seed, u.k.y);
+    v = mix(v, e.dustDark > 0.5 ? vec3(0.06) : vec3(0.93), dcov * 0.9);
+  }
   return clamp(v, vec3(0.0), vec3(1.0));
 }
 
@@ -200,6 +324,48 @@ vec3 frameColor(vec2 gpx) {
   return clamp(paper, vec3(0.0), vec3(1.0));
 }
 
+
+vec3 filmRebate(vec2 gpx) {
+  vec4 r = u.imgRect;
+  vec2 outDims = u.a.zw;
+  float s = max(r.z, r.w) / 36.0;
+  bool landscape = r.z >= r.w;
+  float along = gpx.x / s;
+  float across = gpx.y / s;
+  float acrossTotal = outDims.y / s;
+  float imgStart = r.x / s;
+  float imgLen = r.z / s;
+  if (!landscape) {
+    along = gpx.y / s; across = gpx.x / s; acrossTotal = outDims.x / s;
+    imgStart = r.y / s; imgLen = r.w / s;
+  }
+  uint seed = uint(u.c.w);
+  float aa = 1.0 / s;
+  vec3 col = vec3(0.035, 0.03, 0.028) + valueNoise(vec2(along, across) * 2.0, seed + 91u) * 0.006;
+  float ac = min(across, acrossTotal - across);
+  float pitch = 4.75;
+  float ph = along - pitch * (floor(along / pitch) + 0.5);
+  vec2 q = abs(vec2(ph, ac - 3.0)) - vec2(1.4 - 0.5, 0.99 - 0.5);
+  float dh = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.5;
+  col = mix(col, vec3(0.82, 0.80, 0.76), 1.0 - smoothstep(-aa, aa, dh));
+  if (across > acrossTotal * 0.5) {
+    float th = 1.1;
+    vec2 tp = vec2(along, across - (acrossTotal - 1.65)) / th;
+    uint n = 10u + seed % 25u;
+    float x1 = (imgStart + 4.0) / th;
+    float x2 = (imgStart + imgLen * 0.5 + 2.0) / th;
+    float d = glyphDist(tp - vec2(x1, 0.0), digitMask(n / 10u), 0.0, true);
+    d = min(d, glyphDist(tp - vec2(x1 + 0.75, 0.0), digitMask(n % 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2(x2, 0.0), digitMask(n / 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2(x2 + 0.75, 0.0), digitMask(n % 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2(x2 + 1.5, 0.0), 0x77u, 0.0, true));
+    float pxU = aa / th;
+    float txt = 1.0 - smoothstep(0.08 - pxU, 0.08 + pxU, d);
+    col = mix(col, vec3(0.85, 0.55, 0.2), txt * 0.85);
+  }
+  return col;
+}
+
 vec4 finalPass(vec4 pos) {
   vec2 gpx = u.a.xy + pos.xy;
   uint fx = uint(u.d.x + 0.5);
@@ -207,8 +373,14 @@ vec4 finalPass(vec4 pos) {
   vec4 rect = u.imgRect;
   vec3 outc;
   bool inImg = all(greaterThanEqual(gpx, rect.xy)) && all(lessThan(gpx, rect.xy + rect.zw));
+  bool border = u.k.z > 0.5;
+  if (border && inImg) {
+    float rad = 0.4 * max(rect.z, rect.w) / 36.0;
+    vec2 q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
+    inImg = length(max(q, vec2(0.0))) <= rad;
+  }
   if (!inImg) {
-    outc = frameColor(gpx);
+    outc = border ? filmRebate(gpx) : frameColor(gpx);
   } else {
     vec2 imgLocal = gpx - rect.xy;
     vec2 srcP = imgLocal + u.b.zw;

@@ -28,6 +28,7 @@ export const HAL_SIGMA = 0.0045;  // en fracción del lado largo
 export const BLOOM_SIGMA = 0.025;
 export const SOFT_SIGMA = 0.0025;
 export const TILE = 2048;
+export const U_BYTES = 176;      // tamaño del bloque de parámetros (11 vec4)
 export const MARGIN = 64;         // vecindad para la aberración cromática al exportar por mosaicos
 
 export function fit(w: number, h: number, long: number): [number, number] {
@@ -60,16 +61,16 @@ export abstract class BaseEngine {
   }
 
   /** Tamaño de salida a resolución completa (cambia en la instantánea por el marco). */
-  outputSize(fx: EffectDef): [number, number] {
+  outputSize(fx: EffectDef, p: Params): [number, number] {
     const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
+    const g = geometry(fx, W, H, p);
     return [g.outW, g.outH];
   }
 
   /** Región de fuente que necesita una zona de salida (a resolución completa), con margen. */
-  sourceRegion(fx: EffectDef, ox: number, oy: number, w: number, h: number): [number, number, number, number] {
+  sourceRegion(fx: EffectDef, p: Params, ox: number, oy: number, w: number, h: number): [number, number, number, number] {
     const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
+    const g = geometry(fx, W, H, p);
     const x0 = Math.max(0, Math.floor(ox - g.rect[0] + g.crop[0]) - MARGIN);
     const y0 = Math.max(0, Math.floor(oy - g.rect[1] + g.crop[1]) - MARGIN);
     const x1 = Math.min(W, Math.ceil(ox + w - g.rect[0] + g.crop[0]) + MARGIN);
@@ -78,10 +79,11 @@ export abstract class BaseEngine {
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
-  /** Parámetros del shader para una vista (10 vec4, mismo orden que uniforms.wgsl). */
+  /** Parámetros del shader para una vista (11 vec4, mismo orden que uniforms.wgsl). */
   protected uniforms(fx: EffectDef, p: Params, x: Extra, v: View): Float32Array<ArrayBuffer> {
     const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
+    const g = geometry(fx, W, H, p);
+    const border = fx.canBorder && p.border > 0.5 ? 1 : 0;
     const s = v.scale;
     const rect = g.rect.map((n) => n * s);
     return new Float32Array([
@@ -95,6 +97,7 @@ export abstract class BaseEngine {
       p.flash, p.bleed, p.tracking, p.noise,
       x.date[0], x.date[1], x.date[2], fx.hasDate ? p.showDate : 0,
       p.sharpen, p.quality, p.aberration, p.chemistry,
+      p.leak, p.dust, border, 0,
     ]);
   }
 

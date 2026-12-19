@@ -9,7 +9,7 @@ export interface Params {
   bloom: number;
   vignette: number;
   softness: number;
-  tone: number;         // años (instantánea) o virado sepia (blanco y negro)
+  tone: number;         // años (película color e instantánea) o virado sepia (blanco y negro)
   flash: number;
   bleed: number;        // sangrado de color (VHS)
   tracking: number;
@@ -19,6 +19,9 @@ export interface Params {
   aberration: number;
   chemistry: number;    // revelado disparejo (instantánea)
   showDate: number;     // 0 o 1
+  leak: number;         // fugas de luz
+  dust: number;         // polvo y rayas del escaneo
+  border: number;       // 0 o 1: borde de película de 35 mm con perforaciones
 }
 
 export type ParamKey = keyof Params;
@@ -33,7 +36,7 @@ export interface SliderDef {
 }
 
 export interface EffectDef {
-  id: number;
+  id: number;           // número del efecto en los shaders (no cambia aunque cambie el orden)
   name: string;
   family: string;
   description: string;
@@ -44,6 +47,8 @@ export interface EffectDef {
   aux: 'film' | 'vhs' | 'ccd';
   /** Instantánea: recorte cuadrado con marco de papel. */
   instantFrame?: boolean;
+  /** Película de 35 mm: puede llevar el borde con perforaciones. */
+  canBorder?: boolean;
 }
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
@@ -72,31 +77,61 @@ const S = {
   quality: { key: 'quality', label: 'Calidad JPEG', min: 10, max: 95, step: 1, format: (v) => `${Math.round(v)}` },
   aberration: { key: 'aberration', label: 'Aberración cromática', min: 0, max: 2, step: 0.01, format: pct },
   chemistry: { key: 'chemistry', label: 'Revelado disparejo', min: 0, max: 1, step: 0.01, format: pct },
+  leak: { key: 'leak', label: 'Fugas de luz', min: 0, max: 1.5, step: 0.01, format: pct },
+  dust: { key: 'dust', label: 'Polvo y rayas', min: 0, max: 1.5, step: 0.01, format: pct },
 } satisfies Record<string, SliderDef>;
 
 export const BASE: Params = {
   intensity: 1, exposure: 0, temperature: 0, grain: 1, grainSize: 1, halation: 1, bloom: 0.6,
   vignette: 0.4, softness: 0, tone: 0, flash: 0, bleed: 1, tracking: 0.4, noise: 1, sharpen: 1,
-  quality: 70, aberration: 0, chemistry: 0.5, showDate: 1,
+  quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
 };
 
+/** Ajustes de película comunes: fugas de luz, polvo y años. */
+const FILM_EXTRAS = [S.leak, S.dust, S.age];
+
+// Orden de la galería. El id es el número del efecto en los shaders.
 export const EFFECTS: EffectDef[] = [
   {
     id: 0, name: 'Retrato 400', family: 'Película',
     description: 'Negativo color de sensibilidad 400: contraste suave, piel cálida, grano fino y halación en las luces.',
-    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.grainSize, S.halation, S.bloom, S.vignette],
-    defaults: {}, hasDate: false, aux: 'film',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.grainSize, S.halation, S.bloom, S.vignette, ...FILM_EXTRAS],
+    defaults: {}, hasDate: false, aux: 'film', canBorder: true,
+  },
+  {
+    id: 6, name: 'Diario 200', family: 'Película',
+    description: 'Negativo color de consumo, el de los rollos de supermercado: colores vivos, sombras algo verdes y grano fino.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.halation, S.vignette, ...FILM_EXTRAS],
+    defaults: { grain: 0.9, halation: 0.8, bloom: 0.4, vignette: 0.35 }, hasDate: false, aux: 'film', canBorder: true,
+  },
+  {
+    id: 7, name: 'Cine 500T', family: 'Película',
+    description: 'Negativo de cine para luz de tungsteno: sombras azul verdosas, piel cálida y halación roja intensa alrededor de las luces.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.grainSize, S.halation, S.bloom, S.vignette, ...FILM_EXTRAS],
+    defaults: { grain: 1.1, grainSize: 1.15, halation: 1.2, bloom: 0.8, vignette: 0.35 }, hasDate: false, aux: 'film', canBorder: true,
+  },
+  {
+    id: 8, name: 'Diapositiva 100', family: 'Película',
+    description: 'Película positiva de sensibilidad 100: alto contraste, negros profundos, color saturado y grano muy fino.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.halation, S.vignette, ...FILM_EXTRAS],
+    defaults: { grain: 0.8, halation: 0.6, bloom: 0.4, vignette: 0.45 }, hasDate: false, aux: 'film', canBorder: true,
   },
   {
     id: 1, name: 'Plata 400', family: 'Película',
     description: 'Blanco y negro clásico de sensibilidad 400: tonos profundos, grano de plata visible y virado opcional.',
-    sliders: [S.intensity, S.exposure, S.grain, S.grainSize, S.halation, S.vignette, S.sepia],
-    defaults: { grain: 1, grainSize: 1.1, halation: 0.4, bloom: 0.3, vignette: 0.45 }, hasDate: false, aux: 'film',
+    sliders: [S.intensity, S.exposure, S.grain, S.grainSize, S.halation, S.vignette, S.sepia, S.leak, S.dust],
+    defaults: { grain: 1, grainSize: 1.1, halation: 0.4, bloom: 0.3, vignette: 0.45 }, hasDate: false, aux: 'film', canBorder: true,
+  },
+  {
+    id: 9, name: 'Revelado cruzado', family: 'Película',
+    description: 'Diapositiva revelada como negativo: contraste fuerte, amarillos y verdes intensos, sombras azules.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.halation, S.vignette, ...FILM_EXTRAS],
+    defaults: { grain: 1, halation: 0.8, vignette: 0.6 }, hasDate: false, aux: 'film', canBorder: true,
   },
   {
     id: 2, name: 'Instantánea', family: 'Instantánea',
     description: 'Foto instantánea cuadrada con marco de papel: química suave, negros levantados, luces cremosas y bordes irregulares.',
-    sliders: [S.intensity, S.exposure, S.temperature, S.softness, S.chemistry, S.age, S.grain, S.vignette],
+    sliders: [S.intensity, S.exposure, S.temperature, S.softness, S.chemistry, S.age, S.grain, S.vignette, S.dust],
     defaults: { softness: 0.4, chemistry: 0.5, tone: 0.15, grain: 0.6, vignette: 0.35, halation: 0.5, bloom: 0.8, temperature: 0.1 },
     hasDate: false, aux: 'film', instantFrame: true,
   },
@@ -109,9 +144,16 @@ export const EFFECTS: EffectDef[] = [
   {
     id: 4, name: 'Desechable', family: 'Cámaras',
     description: 'Cámara desechable con flash: lente de plástico, esquinas blandas, aberración, película de consumo y fecha naranja.',
-    sliders: [S.intensity, S.exposure, S.flash, S.grain, S.halation, S.vignette, S.softness, S.aberration],
+    sliders: [S.intensity, S.exposure, S.flash, S.grain, S.halation, S.vignette, S.softness, S.aberration, ...FILM_EXTRAS],
     defaults: { flash: 0.45, grain: 1.1, grainSize: 1.3, halation: 0.9, vignette: 0.6, softness: 0.6, aberration: 1, bloom: 0.5 },
-    hasDate: true, aux: 'film',
+    hasDate: true, aux: 'film', canBorder: true,
+  },
+  {
+    id: 10, name: 'Lomo', family: 'Cámaras',
+    description: 'Cámara de juguete rusa: viñeta muy marcada, color saturado, esquinas blandas y fugas de luz por el respaldo.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.vignette, S.softness, S.aberration, S.halation, ...FILM_EXTRAS],
+    defaults: { grain: 1.15, grainSize: 1.2, vignette: 0.75, softness: 0.7, aberration: 0.8, halation: 0.9, bloom: 0.6, leak: 0.45 },
+    hasDate: false, aux: 'film', canBorder: true,
   },
   {
     id: 5, name: 'CCD 2000', family: 'Cámaras',
@@ -134,7 +176,7 @@ export interface Geometry {
   crop: [number, number];                   // píxel de fuente en la esquina del área
 }
 
-export function geometry(fx: EffectDef, W: number, H: number): Geometry {
+export function geometry(fx: EffectDef, W: number, H: number, p?: Params): Geometry {
   if (fx.instantFrame) {
     // Proporciones de una instantánea cuadrada: foto de 79 x 79 en un marco de 88 x 107.
     const side = Math.min(W, H);
@@ -147,6 +189,16 @@ export function geometry(fx: EffectDef, W: number, H: number): Geometry {
       rect: [left, top, side, side],
       crop: [Math.floor((W - side) / 2), Math.floor((H - side) / 2)],
     };
+  }
+  if (fx.canBorder && p && p.border > 0.5) {
+    // Película de 35 mm: cuadro de 36 x 24 mm en una tira de 35 mm de ancho.
+    // Las perforaciones van por los lados largos (5,5 mm de borde); entre cuadros, 1,5 mm.
+    const s = Math.max(W, H) / 36;
+    const along = Math.round(1.5 * s);
+    const across = Math.round(5.5 * s);
+    const landscape = W >= H;
+    const [bx, by] = landscape ? [along, across] : [across, along];
+    return { outW: W + 2 * bx, outH: H + 2 * by, rect: [bx, by, W, H], crop: [0, 0] };
   }
   return { outW: W, outH: H, rect: [0, 0, W, H], crop: [0, 0] };
 }

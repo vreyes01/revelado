@@ -10,6 +10,7 @@ struct U {
   g: vec4f,        // flash, sangrado de color, tracking, ruido
   date: vec4f,     // año, mes, día, mostrar
   h: vec4f,        // nitidez, calidad JPEG, aberración, química
+  k: vec4f,        // fugas de luz, polvo y rayas, borde de película, libre
 }
 
 @group(0) @binding(0) var<uniform> u: U;

@@ -15,6 +15,11 @@ const FX_INSTANT: u32 = 2u;
 const FX_VHS: u32 = 3u;
 const FX_DESECHABLE: u32 = 4u;
 const FX_CCD: u32 = 5u;
+const FX_DIARIO: u32 = 6u;
+const FX_CINE: u32 = 7u;
+const FX_DIAPO: u32 = 8u;
+const FX_CRUZADO: u32 = 9u;
+const FX_LOMO: u32 = 10u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -35,6 +40,7 @@ struct Emul {
   sat: f32, grainCell: f32, grainAmt: f32, mono: f32,
   halTint: vec3f, halGain: f32,
   shadowTint: vec3f, highTint: vec3f, vig: f32,
+  dustDark: f32,  // 1 en positivos (diapositiva): el polvo se ve oscuro
 }
 
 fn emulsion(fx: u32) -> Emul {
@@ -44,7 +50,7 @@ fn emulsion(fx: u32) -> Emul {
   e.lift = vec3f(0.0055, 0.0065, 0.0085); e.top = vec3f(0.975, 0.97, 0.96);
   e.sat = 0.92; e.grainCell = 0.00042; e.grainAmt = 1.0; e.mono = 0.0;
   e.halTint = vec3f(1.0, 0.30, 0.07); e.halGain = 1.6;
-  e.shadowTint = vec3f(1.0); e.highTint = vec3f(1.0); e.vig = 1.0;
+  e.shadowTint = vec3f(1.0); e.highTint = vec3f(1.0); e.vig = 1.0; e.dustDark = 0.0;
   if (fx == FX_PLATA) {
     // Plata 400: blanco y negro pancromático, grano de plata marcado, base con antihalo.
     e.k = vec3f(1.06); e.shift = vec3f(0.0);
@@ -65,6 +71,39 @@ fn emulsion(fx: u32) -> Emul {
     e.sat = 1.08; e.grainCell = 0.0006; e.grainAmt = 1.35;
     e.halTint = vec3f(1.0, 0.32, 0.08); e.halGain = 1.4;
     e.shadowTint = vec3f(0.95, 1.03, 0.98); e.highTint = vec3f(1.03, 1.0, 0.95); e.vig = 1.2;
+  } else if (fx == FX_DIARIO) {
+    // Diario 200: negativo de consumo, colores vivos y sombras verdosas, grano fino.
+    e.k = vec3f(0.98, 0.96, 0.92); e.shift = vec3f(0.03, 0.05, -0.04);
+    e.lift = vec3f(0.008, 0.012, 0.010); e.top = vec3f(0.975, 0.97, 0.945);
+    e.sat = 1.1; e.grainCell = 0.00038; e.grainAmt = 0.9;
+    e.halTint = vec3f(1.0, 0.32, 0.08); e.halGain = 1.3;
+    e.shadowTint = vec3f(0.96, 1.03, 0.98); e.highTint = vec3f(1.03, 1.0, 0.96);
+  } else if (fx == FX_CINE) {
+    // Cine 500T: negativo de cine para tungsteno, sombras azul verdosas y halación roja fuerte.
+    e.k = vec3f(0.90, 0.90, 0.92); e.shift = vec3f(0.0, 0.02, 0.06);
+    e.lift = vec3f(0.007, 0.011, 0.015); e.top = vec3f(0.97, 0.965, 0.955);
+    e.sat = 0.95; e.grainCell = 0.0005; e.grainAmt = 1.1;
+    e.halTint = vec3f(1.0, 0.12, 0.03); e.halGain = 3.0;
+    e.shadowTint = vec3f(0.90, 1.02, 1.08); e.highTint = vec3f(1.05, 1.0, 0.93);
+  } else if (fx == FX_DIAPO) {
+    // Diapositiva 100: positivo de alto contraste, negros profundos y color saturado.
+    e.k = vec3f(1.30, 1.30, 1.28); e.shift = vec3f(0.0, 0.0, 0.03);
+    e.lift = vec3f(0.0025, 0.0025, 0.003); e.top = vec3f(0.985, 0.985, 0.98);
+    e.sat = 1.15; e.grainCell = 0.0003; e.grainAmt = 0.6;
+    e.halTint = vec3f(1.0, 0.4, 0.12); e.halGain = 0.8; e.dustDark = 1.0;
+  } else if (fx == FX_CRUZADO) {
+    // Revelado cruzado: diapositiva en químicos de negativo. Amarillos y verdes fuertes, sombras azules.
+    e.k = vec3f(1.25, 1.15, 0.85); e.shift = vec3f(0.10, 0.18, -0.35);
+    e.lift = vec3f(0.010, 0.012, 0.040); e.top = vec3f(0.99, 0.99, 0.80);
+    e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
+    e.halTint = vec3f(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_LOMO) {
+    // Lomo: cámara de juguete con lente simple, color saturado y viñeta muy marcada.
+    e.k = vec3f(1.12, 1.10, 1.05); e.shift = vec3f(0.02, 0.03, -0.06);
+    e.lift = vec3f(0.006, 0.008, 0.012); e.top = vec3f(0.98, 0.97, 0.93);
+    e.sat = 1.3; e.grainCell = 0.00055; e.grainAmt = 1.2;
+    e.halTint = vec3f(1.0, 0.3, 0.07); e.halGain = 1.2;
+    e.shadowTint = vec3f(0.92, 1.0, 1.08); e.highTint = vec3f(1.05, 1.02, 0.90); e.vig = 1.8;
   }
   return e;
 }
@@ -87,7 +126,94 @@ fn grainField(pf: vec2f, cell: f32, seed: u32) -> f32 {
   return 1.25 * grainOctave(pf, cell, seed) + 0.55 * grainOctave(pf, cell * 0.5, seed ^ 0x51ed27u);
 }
 
-// Película (color o blanco y negro), instantánea y desechable.
+
+// Fugas de luz: luz que entra por el respaldo o el borde del rollo. Rojo en el borde,
+// naranja hacia adentro. La forma sale de la semilla (botón Variar).
+fn lightLeak(uvImg: vec2f, seed: u32) -> vec3f {
+  var total = vec3f(0.0);
+  for (var i = 0u; i < 2u; i++) {
+    let hs = seed * 7u + i * 131u + 17u;
+    if (i == 1u && hash01(vec2i(9, 9), hs) < 0.5) { continue; }
+    let side = u32(hash01(vec2i(1, 1), hs) * 4.0) % 4u;
+    let t0 = 0.15 + 0.7 * hash01(vec2i(2, 2), hs);
+    var d = uvImg.x;
+    var along = uvImg.y;
+    if (side == 1u) { d = 1.0 - uvImg.x; }
+    if (side == 2u) { d = uvImg.y; along = uvImg.x; }
+    if (side == 3u) { d = 1.0 - uvImg.y; along = uvImg.x; }
+    let reach = 0.06 + 0.12 * hash01(vec2i(3, 3), hs);
+    let width = 0.12 + 0.2 * hash01(vec2i(4, 4), hs);
+    let n = valueNoise(vec2f(along * 4.0, d * 3.0) + f32(i) * 7.3, hs + 5u) * 0.5 + 0.5;
+    let shape = exp(-d / (reach * (0.6 + 0.8 * n))) * exp(-pow((along - t0) / width, 2.0));
+    let col = mix(vec3f(1.0, 0.18, 0.04), vec3f(1.0, 0.62, 0.22), exp(-d * 10.0) * 0.8 + 0.2 * n);
+    total += col * shape * select(0.6, 1.0, i == 0u);
+  }
+  return total;
+}
+
+// Polvo, pelos y rayas del escaneo. Todo se define en unidades de cuadro, así se ve
+// igual en la vista previa y en la exportación, y no depende de los mosaicos.
+fn dustCover(pf: vec2f, seed: u32, amount: f32) -> f32 {
+  let px = u.c.z;
+  var cov = 0.0;
+  // Motas.
+  let C = 0.03;
+  let cell = vec2i(floor(pf / C));
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      let q = cell + vec2i(dx, dy);
+      if (hash01(q, seed + 61u) < 0.35 * amount) {
+        let ctr = (vec2f(q) + vec2f(hash01(q, seed + 62u), hash01(q, seed + 63u))) * C;
+        let rr = C * (0.015 + 0.07 * pow(hash01(q, seed + 64u), 3.0));
+        let ang = hash01(q, seed + 65u) * 6.2831853;
+        let el = 1.0 + 1.5 * hash01(q, seed + 66u);
+        let dv = pf - ctr;
+        let rot = vec2f(dv.x * cos(ang) + dv.y * sin(ang), -dv.x * sin(ang) + dv.y * cos(ang));
+        let dist = length(vec2f(rot.x, rot.y * el));
+        let edge = rr * (0.8 + 0.4 * valueNoise(dv / (rr * 0.6), seed + 67u));
+        let w = max(px, rr * 0.15);
+        cov = max(cov, (1.0 - smoothstep(edge - w, edge + w, dist)) * min(1.0, rr * 2.0 / px));
+      }
+    }
+  }
+  // Pelos: arcos finos.
+  let C2 = 0.2;
+  let cell2 = vec2i(floor(pf / C2));
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      let q = cell2 + vec2i(dx, dy);
+      if (hash01(q, seed + 71u) < 0.25 * amount) {
+        let ctr = (vec2f(q) + vec2f(hash01(q, seed + 72u), hash01(q, seed + 73u))) * C2;
+        let R = C2 * (0.15 + 0.35 * hash01(q, seed + 74u));
+        let a0 = hash01(q, seed + 75u) * 6.2831853;
+        let span = 0.6 + 1.2 * hash01(q, seed + 76u);
+        let dv = pf - ctr;
+        let da = fract((atan2(dv.y, dv.x) - a0) / 6.2831853) * 6.2831853;
+        if (da < span) {
+          let thick = 0.00035 + 0.0004 * hash01(q, seed + 77u);
+          let dist = abs(length(dv) - R);
+          let w = max(px * 0.7, thick * 0.5);
+          let ends = smoothstep(0.0, 0.15, da) * smoothstep(span, span - 0.15, da);
+          cov = max(cov, (1.0 - smoothstep(thick, thick + w, dist)) * min(1.0, thick * 2.0 / px) * ends);
+        }
+      }
+    }
+  }
+  // Rayas verticales a lo largo de la tira.
+  for (var i = 0; i < 3; i++) {
+    let hs = seed + 81u + u32(i) * 13u;
+    if (hash01(vec2i(i, 0), hs) < 0.45 * amount) {
+      let x = hash01(vec2i(i, 1), hs) * u.imgRect.z * px + 0.002 * sin(pf.y * 9.0 + f32(i));
+      let thick = 0.00025 + 0.0003 * hash01(vec2i(i, 2), hs);
+      let dist = abs(pf.x - x);
+      let fade = smoothstep(0.2, 0.6, valueNoise(vec2f(pf.y * 6.0, f32(i)), hs) * 0.5 + 0.5);
+      cov = max(cov, (1.0 - smoothstep(thick, thick + max(px * 0.7, thick * 0.5), dist)) * min(1.0, thick * 2.0 / px) * fade);
+    }
+  }
+  return clamp(cov, 0.0, 1.0);
+}
+
+// Película (color o blanco y negro), instantánea, desechable y lomo.
 fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
   let e = emulsion(fx);
   let seed = u32(u.c.w);
@@ -117,7 +243,7 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
   if (u.f.z > 0.0) {
     let soft = textureSampleLevel(aux2, samp, uvSrc, 0.0).rgb * wb / luma(wb);
     var w = u.f.z * 0.55;
-    if (fx == FX_DESECHABLE) { w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r); }
+    if (fx == FX_DESECHABLE || fx == FX_LOMO) { w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r); }
     c = mix(c, soft, clamp(w, 0.0, 1.0));
   }
 
@@ -129,6 +255,11 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
   // Viñeta tipo cos^4.
   let tv = u.f.y * 1.1 * r * e.vig;
   c *= 1.0 / ((1.0 + tv * tv) * (1.0 + tv * tv));
+
+  // Fugas de luz: exponen la película igual que la escena.
+  if (u.k.x > 0.0) {
+    c += lightLeak(uvImg, seed) * u.k.x * 0.9;
+  }
 
   // Halación y difusión.
   let hal = textureSampleLevel(aux0, samp, uvSrc, 0.0).r;
@@ -148,6 +279,11 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
     // Virado sepia: sombras café, luces crema.
     let tint = mix(vec3f(0.62, 0.42, 0.25), vec3f(1.0, 0.94, 0.82), smoothstep(0.0, 0.7, lf));
     film = mix(film, vec3f(lf) * tint * 1.08, u.f.w);
+  }
+  if (fx != FX_PLATA && fx != FX_INSTANT && u.f.w > 0.0) {
+    // Años: el colorante cian se pierde primero (la copia vira a rojo) y la base amarillea.
+    let aged = film * vec3f(1.06, 0.90, 0.80) * 0.92 + vec3f(0.045, 0.028, 0.012);
+    film = mix(film, mix(vec3f(luma(aged)), aged, 0.85), u.f.w);
   }
   if (fx == FX_INSTANT) {
     // Revelado disparejo: la pasta química se reparte peor cerca de los bordes.
@@ -188,6 +324,12 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
     n = vec3f(nL * 1.1);
   }
   v += n * (0.028 * u.e.y * e.grainAmt * bell);
+
+  // Polvo del escaneo: claro en negativos, oscuro en positivos.
+  if (u.k.y > 0.0) {
+    let dcov = dustCover(pf, seed, u.k.y);
+    v = mix(v, select(vec3f(0.93), vec3f(0.06), e.dustDark > 0.5), dcov * 0.9);
+  }
   return clamp(v, vec3f(0.0), vec3f(1.0));
 }
 
@@ -228,6 +370,53 @@ fn frameColor(gpx: vec2f) -> vec3f {
   return clamp(paper, vec3f(0.0), vec3f(1.0));
 }
 
+
+// Borde de película de 35 mm: base oscura, perforaciones y números de cuadro en el margen.
+fn filmRebate(gpx: vec2f) -> vec3f {
+  let r = u.imgRect;
+  let outDims = u.a.zw;
+  let s = max(r.z, r.w) / 36.0;               // píxeles por milímetro
+  let landscape = r.z >= r.w;
+  var along = gpx.x / s;
+  var across = gpx.y / s;
+  var acrossTotal = outDims.y / s;
+  var imgStart = r.x / s;
+  var imgLen = r.z / s;
+  if (!landscape) {
+    along = gpx.y / s; across = gpx.x / s; acrossTotal = outDims.x / s;
+    imgStart = r.y / s; imgLen = r.w / s;
+  }
+  let seed = u32(u.c.w);
+  let aa = 1.0 / s;
+  var col = vec3f(0.035, 0.03, 0.028) + valueNoise(vec2f(along, across) * 2.0, seed + 91u) * 0.006;
+
+  // Perforaciones: cada 4,75 mm, de 2,8 x 1,98 mm, a 3 mm de cada orilla.
+  let ac = min(across, acrossTotal - across);
+  let pitch = 4.75;
+  let ph = along - pitch * (floor(along / pitch) + 0.5);
+  let q = abs(vec2f(ph, ac - 3.0)) - vec2f(1.4 - 0.5, 0.99 - 0.5);
+  let dh = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - 0.5;
+  col = mix(col, vec3f(0.82, 0.80, 0.76), 1.0 - smoothstep(-aa, aa, dh));
+
+  // Números de cuadro en la orilla de abajo, entre el borde y las perforaciones.
+  if (across > acrossTotal * 0.5) {
+    let th = 1.1;
+    let tp = vec2f(along, across - (acrossTotal - 1.65)) / th;
+    let n = 10u + seed % 25u;
+    let x1 = (imgStart + 4.0) / th;
+    let x2 = (imgStart + imgLen * 0.5 + 2.0) / th;
+    var d = glyphDist(tp - vec2f(x1, 0.0), digitMask(n / 10u), 0.0, true);
+    d = min(d, glyphDist(tp - vec2f(x1 + 0.75, 0.0), digitMask(n % 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2f(x2, 0.0), digitMask(n / 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2f(x2 + 0.75, 0.0), digitMask(n % 10u), 0.0, true));
+    d = min(d, glyphDist(tp - vec2f(x2 + 1.5, 0.0), 0x77u, 0.0, true));
+    let pxU = aa / th;
+    let txt = 1.0 - smoothstep(0.08 - pxU, 0.08 + pxU, d);
+    col = mix(col, vec3f(0.85, 0.55, 0.2), txt * 0.85);
+  }
+  return col;
+}
+
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let gpx = u.a.xy + pos.xy;
@@ -236,9 +425,16 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let rect = u.imgRect;
   var outc: vec3f;
 
-  let inImg = all(gpx >= rect.xy) && all(gpx < rect.xy + rect.zw);
+  var inImg = all(gpx >= rect.xy) && all(gpx < rect.xy + rect.zw);
+  let border = u.k.z > 0.5;
+  if (border && inImg) {
+    // Esquinas levemente redondeadas de la ventanilla de la cámara.
+    let rad = 0.4 * max(rect.z, rect.w) / 36.0;
+    let q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
+    inImg = length(max(q, vec2f(0.0))) <= rad;
+  }
   if (!inImg) {
-    outc = frameColor(gpx);
+    outc = select(frameColor(gpx), filmRebate(gpx), border);
   } else {
     let imgLocal = gpx - rect.xy;
     let srcP = imgLocal + u.b.zw;

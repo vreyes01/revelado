@@ -8,7 +8,7 @@ import finalWgsl from './final.wgsl?raw';
 import { type EffectDef, type Params } from '../effects';
 import {
   BaseEngine, type Extra, type Source, fit, camSize, videoSize,
-  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, TILE, MARGIN,
+  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, TILE, MARGIN, U_BYTES,
 } from '../backend';
 
 export type { Extra };
@@ -67,8 +67,8 @@ export class Engine extends BaseEngine {
     this.pipes.finalExport = mk(finalM, 'fs', 'rgba8unorm', finalPL);
 
     const ub = (size: number) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.finalU = ub(160);
-    this.auxU = ub(160);
+    this.finalU = ub(U_BYTES);
+    this.auxU = ub(U_BYTES);
     this.glowU = Array.from({ length: 9 }, () => ub(32));
     this.dummy = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
   }
@@ -261,7 +261,7 @@ export class Engine extends BaseEngine {
   async export(fx: EffectDef, p: Params, x: Extra, type: string, quality: number, onProgress: (f: number) => void): Promise<Blob> {
     const full = this.full;
     if (!full) throw new Error('No hay imagen cargada.');
-    const [OW, OH] = this.outputSize(fx);
+    const [OW, OH] = this.outputSize(fx, p);
     const T = Math.min(TILE, this.maxDim - 2 * MARGIN);
     const out = new OffscreenCanvas(OW, OH);
     const ctx2d = out.getContext('2d');
@@ -290,7 +290,7 @@ export class Engine extends BaseEngine {
         for (let tx = 0; tx < cols; tx++) {
           const ox = tx * T, oy = ty * T;
           const w = Math.min(T, OW - ox), h = Math.min(T, OH - oy);
-          const [sx, sy, sw, sh] = this.sourceRegion(fx, ox, oy, w, h);
+          const [sx, sy, sw, sh] = this.sourceRegion(fx, p, ox, oy, w, h);
           const crop = await createImageBitmap(full, sx, sy, sw, sh);
           this.device.queue.copyExternalImageToTexture({ source: crop }, { texture: srcTex }, [sw, sh]);
           crop.close();

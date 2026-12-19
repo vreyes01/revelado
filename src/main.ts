@@ -19,9 +19,11 @@ const qualityField = $('qualityField');
 const dateRow = $('dateRow');
 const dateInput = $<HTMLInputElement>('date');
 const showDate = $<HTMLInputElement>('showDate');
+const borderRow = $('borderRow');
+const borderBox = $<HTMLInputElement>('border');
 
 // Cada efecto guarda sus propios ajustes.
-const params: Params[] = EFFECTS.map(defaultsFor);
+const params: Record<number, Params> = Object.fromEntries(EFFECTS.map((fx) => [fx.id, defaultsFor(fx)]));
 let current: EffectDef = EFFECTS[0];
 const extra: Extra = { seed: 1, split: 0, date: [1998, 1, 1] };
 
@@ -66,6 +68,7 @@ function buildGallery() {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'card';
+    card.dataset.id = String(fx.id);
     card.setAttribute('aria-pressed', String(fx === current));
     const thumb = document.createElement('div');
     thumb.className = 'thumb';
@@ -134,6 +137,8 @@ function buildControls() {
 
   dateRow.hidden = !current.hasDate;
   showDate.checked = p.showDate > 0.5;
+  borderRow.hidden = !current.canBorder;
+  borderBox.checked = p.border > 0.5;
   $('effectName').textContent = current.name;
   $('effectDesc').textContent = current.description;
 }
@@ -141,8 +146,9 @@ function buildControls() {
 function selectEffect(fx: EffectDef) {
   if (busy) return;
   current = fx;
-  for (const card of document.querySelectorAll('.card')) card.setAttribute('aria-pressed', 'false');
-  document.querySelectorAll('.card')[fx.id]?.setAttribute('aria-pressed', 'true');
+  for (const card of document.querySelectorAll<HTMLElement>('.card')) {
+    card.setAttribute('aria-pressed', String(card.dataset.id === String(fx.id)));
+  }
   buildControls();
   if (loupe) closeLoupe();
   else sizeCanvasToPreview();
@@ -172,7 +178,7 @@ function drawThumbs() {
   if (!engine || !thumbTex || !fullBitmap) return;
   for (const fx of EFFECTS) {
     const c = thumbCanvas[fx.id];
-    const g = geometry(fx, fullBitmap.width, fullBitmap.height);
+    const g = geometry(fx, fullBitmap.width, fullBitmap.height, params[fx.id]);
     c.width = Math.max(1, Math.round(g.outW * thumbScale));
     c.height = Math.max(1, Math.round(g.outH * thumbScale));
     c.hidden = false;
@@ -199,7 +205,7 @@ function previewFit(): number {
 
 function sizeCanvasToPreview() {
   if (!engine || !fullBitmap) return;
-  const [OW, OH] = engine.outputSize(current);
+  const [OW, OH] = engine.outputSize(current, params[current.id]);
   const stage = $('stage').getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const fitScale = Math.min(1, ((stage.width - 32) * dpr) / (OW * previewScale), ((stage.height - 32) * dpr) / (OH * previewScale));
@@ -285,7 +291,7 @@ async function toggleLoupe(ev: MouseEvent) {
     closeLoupe();
     return;
   }
-  const [OW, OH] = engine.outputSize(current);
+  const [OW, OH] = engine.outputSize(current, params[current.id]);
   const rect = canvas.getBoundingClientRect();
   const fx = (ev.clientX - rect.left) / rect.width;
   const fy = (ev.clientY - rect.top) / rect.height;
@@ -295,7 +301,7 @@ async function toggleLoupe(ev: MouseEvent) {
   const h = Math.min(OH, Math.round((stage.height - 32) * dpr), 2048);
   const ox = Math.round(Math.min(Math.max(fx * OW - w / 2, 0), OW - w));
   const oy = Math.round(Math.min(Math.max(fy * OH - h / 2, 0), OH - h));
-  const [sx, sy, sw, sh] = engine.sourceRegion(current, ox, oy, w, h);
+  const [sx, sy, sw, sh] = engine.sourceRegion(current, params[current.id], ox, oy, w, h);
   const crop = await createImageBitmap(fullBitmap, sx, sy, sw, sh);
   if (loupeTex) engine.freeSource(loupeTex);
   loupeTex = engine.makeSource(crop);
@@ -408,6 +414,13 @@ async function init() {
     requestFrame();
   });
   showDate.addEventListener('change', () => { params[current.id].showDate = showDate.checked ? 1 : 0; requestFrame(); });
+  borderBox.addEventListener('change', () => {
+    params[current.id].border = borderBox.checked ? 1 : 0;
+    if (loupe) closeLoupe();
+    else sizeCanvasToPreview();
+    requestFrame();
+    drawThumbs();
+  });
   dateInput.addEventListener('change', () => { syncDate(); requestFrame(); drawThumbs(); });
   exportBtn.addEventListener('click', doExport);
   formatSel.addEventListener('change', () => { qualityField.hidden = formatSel.value === 'image/png'; });

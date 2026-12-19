@@ -3,13 +3,18 @@
 Efectos de imagen retro realistas que corren en el navegador con la tarjeta gráfica (WebGPU).
 Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ningún servidor.
 
-> Nombre de trabajo. Estado: **fase 1, MVP** con seis efectos.
+> Nombre de trabajo. Estado: **fase 2** con once efectos.
 
 ## Qué hace hoy
 
 - Abre una foto (JPEG, PNG, WebP; HEIC solo en Safari) respetando la orientación EXIF.
-- Seis efectos, cada uno simulado por etapas físicas y con sus propios ajustes:
+- Once efectos, cada uno simulado por etapas físicas y con sus propios ajustes:
   - **Retrato 400:** negativo color suave, halación roja en luces fuertes, grano por capa de color.
+  - **Diario 200:** negativo de consumo con colores vivos y sombras algo verdes.
+  - **Cine 500T:** negativo de cine para tungsteno, sombras azul verdosas y halación roja intensa.
+  - **Diapositiva 100:** positivo de alto contraste, negros profundos y color saturado.
+  - **Revelado cruzado:** contraste fuerte, amarillos y verdes intensos, sombras azules.
+  - **Lomo:** cámara de juguete con viñeta muy marcada, color saturado y fugas de luz.
   - **Plata 400:** blanco y negro pancromático con grano de plata y virado sepia opcional.
   - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.
   - **VHS:** imagen a 480 líneas, color con poco ancho de banda y corrido, realce de bordes, ruido de cinta,
@@ -18,6 +23,8 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
     película de consumo y fecha naranja impresa en la película.
   - **CCD 2000:** compacta digital de unos 3 MP con ruido de color, nitidez exagerada, borde morado en luces
     quemadas y compresión JPEG real (DCT 8 x 8 y color 4:2:0).
+- En las películas: fugas de luz, polvo y rayas del escaneo (claros en negativos, oscuros en positivos),
+  años (el colorante cian se pierde y la base amarillea) y borde de película de 35 mm con perforaciones.
 - Galería con miniaturas de la propia foto, comparación antes/después y lupa al 100 % (clic en la foto).
 - Exporta a **resolución completa** en JPEG, PNG o WebP, procesando por mosaicos de 2048 px.
 

@@ -35,7 +35,7 @@ precision highp sampler2D;
 out vec4 fragOut;
 `;
 
-const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h'];
+const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k'];
 
 export class GLEngine extends BaseEngine {
   readonly kind = 'webgl2' as const;
@@ -302,7 +302,7 @@ export class GLEngine extends BaseEngine {
     const full = this.full;
     if (!full) throw new Error('No hay imagen cargada.');
     const gl = this.gl;
-    const [OW, OH] = this.outputSize(fx);
+    const [OW, OH] = this.outputSize(fx, p);
     const T = Math.min(TILE, this.maxDim - 2 * MARGIN);
     const out = new OffscreenCanvas(OW, OH);
     const ctx2d = out.getContext('2d');
@@ -319,7 +319,7 @@ export class GLEngine extends BaseEngine {
         for (let tx = 0; tx < cols; tx++) {
           const ox = tx * T, oy = ty * T;
           const w = Math.min(T, OW - ox), h = Math.min(T, OH - oy);
-          const [sx, sy, sw, sh] = this.sourceRegion(fx, ox, oy, w, h);
+          const [sx, sy, sw, sh] = this.sourceRegion(fx, p, ox, oy, w, h);
           const crop = await createImageBitmap(full, sx, sy, sw, sh);
           if (srcTex) this.free(srcTex);
           srcTex = this.makeSource(crop, [S, S]) as GLTex;
