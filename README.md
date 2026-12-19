@@ -24,6 +24,9 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
 ## Cómo está hecho
 
 - TypeScript + Vite, sin frameworks.
+- Dos motores con los mismos efectos: **WebGPU** (principal, `src/gpu/`) y **WebGL2** como respaldo
+  (`src/gl/`) para navegadores que no entregan WebGPU, como Opera GX. Con `?motor=webgl` en la dirección
+  se fuerza el respaldo.
 - Shaders WGSL en `src/gpu/`: `common.wgsl` (color y ruido), `text.wgsl` (dígitos de siete segmentos),
   `glow.wgsl` (halación, difusión y suavidad), `vhs.wgsl` (cadena de video), `ccd.wgsl` (cámara y JPEG)
   y `final.wgsl` (pase final por píxel). Los efectos y sus ajustes están en `src/effects.ts`.
@@ -41,7 +44,8 @@ npm run dev      # servidor local
 npm run build    # compila a dist/
 ```
 
-Requiere un navegador con WebGPU: Chrome o Edge actualizados, Safari 26 o Firefox en Windows.
+Funciona con WebGPU (Chrome o Edge actualizados, Safari 26, Firefox en Windows) y, si no está, con WebGL2,
+que tienen casi todos los navegadores actuales.
 
 ## Publicación
 

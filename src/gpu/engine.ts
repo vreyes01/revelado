@@ -5,38 +5,16 @@ import glowWgsl from './glow.wgsl?raw';
 import vhsWgsl from './vhs.wgsl?raw';
 import ccdWgsl from './ccd.wgsl?raw';
 import finalWgsl from './final.wgsl?raw';
-import { geometry, type EffectDef, type Params } from '../effects';
+import { type EffectDef, type Params } from '../effects';
+import {
+  BaseEngine, type Extra, type Source, fit, camSize, videoSize,
+  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, TILE, MARGIN,
+} from '../backend';
 
-/** Ajustes que no son del efecto: semilla, comparación y fecha. */
-export interface Extra {
-  seed: number;
-  split: number;
-  date: [number, number, number]; // año, mes, día
-}
+export type { Extra };
 
-/** Qué parte de la salida se dibuja y a qué escala. */
-interface View {
-  scale: number;          // 1 = resolución completa
-  srcOrigin: [number, number];
-  outOrigin: [number, number];
-}
-
-const SMALL_LONG = 1024;   // mapas de halación y suavidad
-const BLOOM_LONG = 256;
-const CAM_LONG = 2048;     // resolución de la cámara CCD (unos 3 megapíxeles)
-const VIDEO_LINES = 480;
-const HAL_SIGMA = 0.0045;  // en fracción del lado largo
-const BLOOM_SIGMA = 0.025;
-const SOFT_SIGMA = 0.0025;
-const TILE = 2048;
-const MARGIN = 64;         // vecindad para la aberración cromática al exportar por mosaicos
-
-function fit(w: number, h: number, long: number): [number, number] {
-  const s = Math.min(1, long / Math.max(w, h));
-  return [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
-}
-
-export class Engine {
+export class Engine extends BaseEngine {
+  readonly kind = 'webgpu' as const;
   readonly device: GPUDevice;
   readonly canvasFormat: GPUTextureFormat;
   readonly maxDim: number;
@@ -49,10 +27,10 @@ export class Engine {
   private glowU: GPUBuffer[];
   private dummy: GPUTexture;
 
-  private full: ImageBitmap | null = null;
   private tex: Record<string, GPUTexture> = {};
 
   private constructor(device: GPUDevice, canvasFormat: GPUTextureFormat) {
+    super();
     this.device = device;
     this.canvasFormat = canvasFormat;
     this.maxDim = device.limits.maxTextureDimension2D;
@@ -133,13 +111,6 @@ export class Engine {
     return engine;
   }
 
-  /** true si se usa el adaptador de software (más lento). */
-  software = false;
-
-  get fullSize(): [number, number] {
-    return this.full ? [this.full.width, this.full.height] : [0, 0];
-  }
-
   /** Sube una textura sRGB desde un bitmap (la GPU la lee como luz lineal). */
   uploadSrgb(bitmap: ImageBitmap): GPUTexture {
     const tex = this.device.createTexture({
@@ -148,6 +119,26 @@ export class Engine {
     });
     this.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex }, [bitmap.width, bitmap.height]);
     return tex;
+  }
+
+  makeSource(bitmap: ImageBitmap): Source {
+    return this.uploadSrgb(bitmap);
+  }
+
+  freeSource(src: Source): void {
+    (src as GPUTexture).destroy();
+  }
+
+  attach(canvas: HTMLCanvasElement): GPUCanvasContext | null {
+    const ctx = canvas.getContext('webgpu');
+    if (!ctx) return null;
+    ctx.configure({ device: this.device, format: this.canvasFormat, alphaMode: 'opaque' });
+    return ctx;
+  }
+
+  onError(cb: (msg: string) => void): void {
+    this.device.addEventListener('uncapturederror', (e) => cb((e as GPUUncapturedErrorEvent).error.message));
+    this.device.lost.then((l) => cb(`se perdió la tarjeta gráfica (${l.message})`));
   }
 
   async setImage(full: ImageBitmap): Promise<void> {
@@ -168,36 +159,14 @@ export class Engine {
     const [bw, bh] = fit(W, H, BLOOM_LONG);
     this.tex.bloomA = rt(bw, bh); this.tex.bloomB = rt(bw, bh);
 
-    // Cámara CCD: medidas múltiplos de 8 para los bloques JPEG.
-    const [cw0, ch0] = fit(W, H, CAM_LONG);
-    const cw = Math.max(8, Math.round(cw0 / 8) * 8), ch = Math.max(8, Math.round(ch0 / 8) * 8);
+    const [cw, ch] = camSize(W, H);
     const cam = await createImageBitmap(full, { resizeWidth: cw, resizeHeight: ch, resizeQuality: 'high' });
     this.tex.cam = this.uploadSrgb(cam);
     cam.close();
     this.tex.camA = rt(cw, ch); this.tex.camB = rt(cw, ch);
 
-    const vh = VIDEO_LINES, vw = Math.max(240, Math.round((VIDEO_LINES * W) / H));
+    const [vw, vh] = videoSize(W, H);
     this.tex.vidA = rt(vw, vh); this.tex.vidB = rt(vw, vh);
-  }
-
-  /** Arma los parámetros del shader para una vista. */
-  private uniforms(fx: EffectDef, p: Params, x: Extra, v: View): Float32Array<ArrayBuffer> {
-    const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
-    const s = v.scale;
-    const rect = g.rect.map((n) => n * s);
-    return new Float32Array([
-      v.outOrigin[0], v.outOrigin[1], g.outW * s, g.outH * s,
-      rect[0], rect[1], rect[2], rect[3],
-      v.srcOrigin[0], v.srcOrigin[1], g.crop[0] * s, g.crop[1] * s,
-      W * s, H * s, 1 / Math.max(rect[2], rect[3]), x.seed,
-      fx.id, p.intensity, x.split, Math.pow(2, p.exposure),
-      p.temperature, p.grain, p.grainSize, p.halation,
-      p.bloom, p.vignette, p.softness, p.tone,
-      p.flash, p.bleed, p.tracking, p.noise,
-      x.date[0], x.date[1], x.date[2], fx.hasDate ? p.showDate : 0,
-      p.sharpen, p.quality, p.aberration, p.chemistry,
-    ]);
   }
 
   private pass(enc: GPUCommandEncoder, pipe: string, ub: GPUBuffer, input: GPUTexture, output: GPUTexture): void {
@@ -273,37 +242,19 @@ export class Engine {
     rp.end();
   }
 
-  /** Tamaño de salida a resolución completa (cambia en la instantánea por el marco). */
-  outputSize(fx: EffectDef): [number, number] {
-    const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
-    return [g.outW, g.outH];
-  }
-
   /**
    * Dibuja en un canvas. `src` es la fuente a la escala `scale`: para la vista previa y las
    * miniaturas cubre la imagen entera; para la lupa es un recorte que empieza en `srcOrigin`.
    */
-  render(ctx: GPUCanvasContext, fx: EffectDef, p: Params, x: Extra, src: GPUTexture,
+  render(target: unknown, fx: EffectDef, p: Params, x: Extra, src: Source,
     scale: number, srcOrigin: [number, number] = [0, 0], outOrigin: [number, number] = [0, 0]): void {
     if (!this.full) return;
+    const ctx = target as GPUCanvasContext;
     const enc = this.device.createCommandEncoder();
     const aux = this.prepare(enc, fx, p, x);
     this.device.queue.writeBuffer(this.finalU, 0, this.uniforms(fx, p, x, { scale, srcOrigin, outOrigin }));
-    this.finalPass(enc, 'finalCanvas', src, aux, ctx.getCurrentTexture().createView());
+    this.finalPass(enc, 'finalCanvas', src as GPUTexture, aux, ctx.getCurrentTexture().createView());
     this.device.queue.submit([enc.finish()]);
-  }
-
-  /** Región de fuente que necesita una zona de salida (a resolución completa), con margen. */
-  sourceRegion(fx: EffectDef, ox: number, oy: number, w: number, h: number): [number, number, number, number] {
-    const [W, H] = this.fullSize;
-    const g = geometry(fx, W, H);
-    const x0 = Math.max(0, Math.floor(ox - g.rect[0] + g.crop[0]) - MARGIN);
-    const y0 = Math.max(0, Math.floor(oy - g.rect[1] + g.crop[1]) - MARGIN);
-    const x1 = Math.min(W, Math.ceil(ox + w - g.rect[0] + g.crop[0]) + MARGIN);
-    const y1 = Math.min(H, Math.ceil(oy + h - g.rect[1] + g.crop[1]) + MARGIN);
-    if (x1 <= x0 || y1 <= y0) return [0, 0, 1, 1];
-    return [x0, y0, x1 - x0, y1 - y0];
   }
 
   /** Procesa la imagen completa por mosaicos y la codifica como JPEG, PNG o WebP. */

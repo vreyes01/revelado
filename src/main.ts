@@ -1,5 +1,7 @@
 import './style.css';
-import { Engine, type Extra } from './gpu/engine';
+import { Engine } from './gpu/engine';
+import { GLEngine } from './gl/glengine';
+import { type BaseEngine, type Extra, type Source } from './backend';
 import { EFFECTS, defaultsFor, geometry, type EffectDef, type Params } from './effects';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -23,17 +25,17 @@ const params: Params[] = EFFECTS.map(defaultsFor);
 let current: EffectDef = EFFECTS[0];
 const extra: Extra = { seed: 1, split: 0, date: [1998, 1, 1] };
 
-let engine: Engine | null = null;
-let gpuCtx: GPUCanvasContext | null = null;
+let engine: BaseEngine | null = null;
+let viewCtx: unknown = null;
 let fullBitmap: ImageBitmap | null = null;
 let fileName = 'foto';
-let previewTex: GPUTexture | null = null;
+let previewTex: Source | null = null;
 let previewScale = 1;
-let thumbTex: GPUTexture | null = null;
+let thumbTex: Source | null = null;
 let thumbScale = 1;
-const thumbCtx: GPUCanvasContext[] = [];
+const thumbCtx: unknown[] = [];
 const thumbCanvas: HTMLCanvasElement[] = [];
-let loupeTex: GPUTexture | null = null;
+let loupeTex: Source | null = null;
 let loupe: { src: [number, number]; out: [number, number] } | null = null;
 let busy = false;
 let frameRequested = false;
@@ -157,12 +159,12 @@ function requestFrame() {
 }
 
 function draw() {
-  if (!engine || !gpuCtx || !fullBitmap) return;
+  if (!engine || !viewCtx || !fullBitmap) return;
   const p = params[current.id];
   if (loupe && loupeTex) {
-    engine.render(gpuCtx, current, p, extra, loupeTex, 1, loupe.src, loupe.out);
+    engine.render(viewCtx, current, p, extra, loupeTex, 1, loupe.src, loupe.out);
   } else if (previewTex) {
-    engine.render(gpuCtx, current, p, extra, previewTex, previewScale);
+    engine.render(viewCtx, current, p, extra, previewTex, previewScale);
   }
 }
 
@@ -176,9 +178,8 @@ function drawThumbs() {
     c.hidden = false;
     (c.nextElementSibling as HTMLElement | null)?.remove();
     if (!thumbCtx[fx.id]) {
-      const ctx = c.getContext('webgpu');
+      const ctx = engine.attach(c);
       if (!ctx) continue;
-      ctx.configure({ device: engine.device, format: engine.canvasFormat, alphaMode: 'opaque' });
       thumbCtx[fx.id] = ctx;
     }
     engine.render(thumbCtx[fx.id], fx, params[fx.id], { ...extra, split: 0 }, thumbTex, thumbScale);
@@ -214,8 +215,8 @@ async function buildPreview() {
   const pw = Math.max(1, Math.round(fullBitmap.width * s0));
   const ph = Math.max(1, Math.round(fullBitmap.height * s0));
   const bmp = await createImageBitmap(fullBitmap, { resizeWidth: pw, resizeHeight: ph, resizeQuality: 'high' });
-  previewTex?.destroy();
-  previewTex = engine.uploadSrgb(bmp);
+  if (previewTex) engine.freeSource(previewTex);
+  previewTex = engine.makeSource(bmp);
   previewScale = pw / fullBitmap.width;
   bmp.close();
   if (!loupe) sizeCanvasToPreview();
@@ -230,8 +231,8 @@ async function buildThumbs() {
   const tw = Math.max(1, Math.round(fullBitmap.width * s));
   const th = Math.max(1, Math.round(fullBitmap.height * s));
   const bmp = await createImageBitmap(fullBitmap, { resizeWidth: tw, resizeHeight: th, resizeQuality: 'high' });
-  thumbTex?.destroy();
-  thumbTex = engine.uploadSrgb(bmp);
+  if (thumbTex) engine.freeSource(thumbTex);
+  thumbTex = engine.makeSource(bmp);
   thumbScale = tw / fullBitmap.width;
   bmp.close();
   drawThumbs();
@@ -270,7 +271,7 @@ async function loadFile(file: File) {
 
 function closeLoupe() {
   loupe = null;
-  loupeTex?.destroy();
+  if (loupeTex) engine?.freeSource(loupeTex);
   loupeTex = null;
   canvas.classList.remove('loupe');
   hint.textContent = 'Haz clic en la foto para verla al 100 %';
@@ -296,8 +297,8 @@ async function toggleLoupe(ev: MouseEvent) {
   const oy = Math.round(Math.min(Math.max(fy * OH - h / 2, 0), OH - h));
   const [sx, sy, sw, sh] = engine.sourceRegion(current, ox, oy, w, h);
   const crop = await createImageBitmap(fullBitmap, sx, sy, sw, sh);
-  loupeTex?.destroy();
-  loupeTex = engine.uploadSrgb(crop);
+  if (loupeTex) engine.freeSource(loupeTex);
+  loupeTex = engine.makeSource(crop);
   crop.close();
   loupe = { src: [sx, sy], out: [ox, oy] };
   canvas.width = w;
@@ -345,28 +346,43 @@ async function init() {
   initDate();
   buildGallery();
   buildControls();
-  const res = await Engine.create();
+  // WebGPU primero; si el navegador no lo entrega, el respaldo WebGL2.
+  // Con ?motor=webgl en la dirección se fuerza el respaldo (sirve para comparar).
+  const forceGL = new URLSearchParams(location.search).get('motor') === 'webgl';
+  let gpuProblem = '';
+  let res: BaseEngine | string = forceGL ? 'forzado' : await Engine.create();
   if (typeof res === 'string') {
-    setStatus(res, 'error');
+    gpuProblem = res;
+    res = GLEngine.create();
+  } else if (res.software) {
+    // WebGPU solo por software es lento: si WebGL2 usa la tarjeta gráfica, es mejor.
+    const gl = GLEngine.create();
+    if (typeof gl !== 'string') res = gl;
+  }
+  if (typeof res === 'string') {
+    setStatus(`${gpuProblem} ${res}`, 'error');
     drop.classList.add('disabled');
     return;
   }
   engine = res;
-  engine.device.addEventListener('uncapturederror', (e) => {
-    const msg = (e as GPUUncapturedErrorEvent).error.message;
+  engine.onError((msg) => {
     console.error(msg);
-    setStatus(`Error de la tarjeta gráfica: ${msg}`, 'error');
+    setStatus(`Error de la tarjeta gráfica: ${msg}. Recarga la página.`, 'error');
   });
-  engine.device.lost.then((l) => setStatus(`Se perdió la tarjeta gráfica (${l.message}). Recarga la página.`, 'error'));
-  gpuCtx = canvas.getContext('webgpu');
-  if (!gpuCtx) {
-    setStatus('No se pudo usar WebGPU en el lienzo.', 'error');
+  viewCtx = engine.attach(canvas);
+  if (!viewCtx) {
+    setStatus('No se pudo dibujar en la página con la tarjeta gráfica.', 'error');
     return;
   }
-  gpuCtx.configure({ device: engine.device, format: engine.canvasFormat, alphaMode: 'opaque' });
-  setStatus(engine.software
-    ? 'Sin tarjeta gráfica disponible: se usa el modo de software, que es más lento. Elige una foto.'
-    : `Tarjeta gráfica lista (texturas de hasta ${engine.maxDim} px). Elige una foto.`, engine.software ? 'warn' : 'ok');
+  if (engine.kind === 'webgl2') {
+    setStatus(forceGL
+      ? 'Usando WebGL2 (forzado). Elige una foto.'
+      : 'Usando la tarjeta gráfica con WebGL2, porque este navegador no entrega WebGPU. Elige una foto.');
+  } else if (engine.software) {
+    setStatus('Sin tarjeta gráfica disponible: se usa el modo de software, que es más lento. Elige una foto.', 'warn');
+  } else {
+    setStatus(`Tarjeta gráfica lista con WebGPU (texturas de hasta ${engine.maxDim} px). Elige una foto.`);
+  }
 
   $<HTMLInputElement>('file').addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
