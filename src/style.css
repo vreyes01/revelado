@@ -96,3 +96,22 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .tag { display: none; }
 }
+
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.card {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px;
+  background: #202225; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+  color: var(--text); font: inherit; font-size: 12px;
+}
+.card:hover { border-color: #3a3d42; }
+.card[aria-pressed='true'] { border-color: var(--accent); background: #2a211c; }
+.thumb { width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb canvas { max-width: 100%; max-height: 100%; }
+.thumb .empty { width: 70%; height: 55%; border-radius: 4px; background: #2b2d31; }
+.date-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.date-row input[type='date'] {
+  flex: 1; background: #232528; color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px;
+}
+.check { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.check input { accent-color: var(--accent); }

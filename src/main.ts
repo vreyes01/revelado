@@ -1,28 +1,6 @@
 import './style.css';
-import { Engine, type FilmParams } from './gpu/engine';
-
-interface Slider {
-  key: keyof FilmParams;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  value: number;
-  format: (v: number) => string;
-}
-
-const pct = (v: number) => `${Math.round(v * 100)} %`;
-const SLIDERS: Slider[] = [
-  { key: 'intensity', label: 'Intensidad', min: 0, max: 1, step: 0.01, value: 1, format: pct },
-  { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, value: 0, format: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
-  { key: 'temperature', label: 'Temperatura', min: -1, max: 1, step: 0.01, value: 0, format: (v) => (v === 0 ? 'neutra' : v > 0 ? `cálida ${pct(v)}` : `fría ${pct(-v)}`) },
-  { key: 'grain', label: 'Grano', min: 0, max: 2, step: 0.01, value: 1, format: pct },
-  { key: 'grainSize', label: 'Tamaño del grano', min: 0.5, max: 2.5, step: 0.01, value: 1, format: (v) => `${v.toFixed(2)}×` },
-  { key: 'halation', label: 'Halación', min: 0, max: 2, step: 0.01, value: 1, format: pct },
-  { key: 'bloom', label: 'Brillo difuso', min: 0, max: 2, step: 0.01, value: 0.6, format: pct },
-  { key: 'vignette', label: 'Viñeta', min: 0, max: 1.5, step: 0.01, value: 0.4, format: pct },
-  { key: 'split', label: 'Antes / después', min: 0, max: 1, step: 0.01, value: 0, format: (v) => (v === 0 ? 'apagado' : pct(v)) },
-];
+import { Engine, type Extra } from './gpu/engine';
+import { EFFECTS, defaultsFor, geometry, type EffectDef, type Params } from './effects';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
@@ -36,16 +14,27 @@ const bar = $('bar');
 const formatSel = $<HTMLSelectElement>('format');
 const qualityInput = $<HTMLInputElement>('quality');
 const qualityField = $('qualityField');
+const dateRow = $('dateRow');
+const dateInput = $<HTMLInputElement>('date');
+const showDate = $<HTMLInputElement>('showDate');
 
-const params: FilmParams = Object.fromEntries(SLIDERS.map((s) => [s.key, s.value])) as unknown as FilmParams;
-params.seed = 1;
+// Cada efecto guarda sus propios ajustes.
+const params: Params[] = EFFECTS.map(defaultsFor);
+let current: EffectDef = EFFECTS[0];
+const extra: Extra = { seed: 1, split: 0, date: [1998, 1, 1] };
 
 let engine: Engine | null = null;
 let gpuCtx: GPUCanvasContext | null = null;
+let fullBitmap: ImageBitmap | null = null;
 let fileName = 'foto';
 let previewTex: GPUTexture | null = null;
+let previewScale = 1;
+let thumbTex: GPUTexture | null = null;
+let thumbScale = 1;
+const thumbCtx: GPUCanvasContext[] = [];
+const thumbCanvas: HTMLCanvasElement[] = [];
 let loupeTex: GPUTexture | null = null;
-let loupe: { x: number; y: number; w: number; h: number } | null = null;
+let loupe: { src: [number, number]; out: [number, number] } | null = null;
 let busy = false;
 let frameRequested = false;
 
@@ -54,10 +43,49 @@ function setStatus(text: string, kind: 'ok' | 'warn' | 'error' = 'ok') {
   status.dataset.kind = kind;
 }
 
+/** Fecha por defecto: el día de hoy, pero en 1998. */
+function initDate() {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  dateInput.value = `1998-${mm}-${dd}`;
+  syncDate();
+}
+
+function syncDate() {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput.value);
+  if (m) extra.date = [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function buildGallery() {
+  const box = $('gallery');
+  box.innerHTML = '';
+  for (const fx of EFFECTS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'card';
+    card.setAttribute('aria-pressed', String(fx === current));
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    const c = document.createElement('canvas');
+    c.hidden = true;
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    thumb.append(c, empty);
+    const name = document.createElement('span');
+    name.textContent = fx.name;
+    card.append(thumb, name);
+    card.addEventListener('click', () => selectEffect(fx));
+    box.append(card);
+    thumbCanvas[fx.id] = c;
+  }
+}
+
 function buildControls() {
   const box = $('controls');
   box.innerHTML = '';
-  for (const s of SLIDERS) {
+  const p = params[current.id];
+  for (const s of current.sliders) {
     const wrap = document.createElement('label');
     wrap.className = 'slider';
     const head = document.createElement('div');
@@ -72,20 +100,51 @@ function buildControls() {
     input.min = String(s.min);
     input.max = String(s.max);
     input.step = String(s.step);
-    input.value = String(params[s.key]);
-    input.dataset.key = s.key;
+    input.value = String(p[s.key]);
+    const fmt = s.format ?? ((v: number) => v.toFixed(2));
     const sync = () => {
-      const v = Number(input.value);
-      (params[s.key] as number) = v;
-      val.textContent = s.format(v);
+      p[s.key] = Number(input.value);
+      val.textContent = fmt(p[s.key]);
       requestFrame();
     };
     input.addEventListener('input', sync);
-    input.addEventListener('dblclick', () => { input.value = String(s.value); sync(); });
-    val.textContent = s.format(params[s.key] as number);
+    input.addEventListener('dblclick', () => { input.value = String(defaultsFor(current)[s.key]); sync(); });
+    val.textContent = fmt(p[s.key]);
     wrap.append(head, input);
     box.append(wrap);
   }
+  // Comparación antes/después, común a todos los efectos.
+  const wrap = document.createElement('label');
+  wrap.className = 'slider';
+  wrap.innerHTML = '<div class="slider-head"><span>Antes / después</span><span class="slider-val"></span></div>';
+  const input = document.createElement('input');
+  input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.01'; input.value = String(extra.split);
+  const val = wrap.querySelector('.slider-val') as HTMLElement;
+  const sync = () => {
+    extra.split = Number(input.value);
+    val.textContent = extra.split === 0 ? 'apagado' : `${Math.round(extra.split * 100)} %`;
+    requestFrame();
+  };
+  input.addEventListener('input', sync);
+  sync();
+  wrap.append(input);
+  box.append(wrap);
+
+  dateRow.hidden = !current.hasDate;
+  showDate.checked = p.showDate > 0.5;
+  $('effectName').textContent = current.name;
+  $('effectDesc').textContent = current.description;
+}
+
+function selectEffect(fx: EffectDef) {
+  if (busy) return;
+  current = fx;
+  for (const card of document.querySelectorAll('.card')) card.setAttribute('aria-pressed', 'false');
+  document.querySelectorAll('.card')[fx.id]?.setAttribute('aria-pressed', 'true');
+  buildControls();
+  if (loupe) closeLoupe();
+  else sizeCanvasToPreview();
+  requestFrame();
 }
 
 function requestFrame() {
@@ -98,41 +157,85 @@ function requestFrame() {
 }
 
 function draw() {
-  if (!engine || !gpuCtx) return;
-  const [W, H] = engine.fullSize;
+  if (!engine || !gpuCtx || !fullBitmap) return;
+  const p = params[current.id];
   if (loupe && loupeTex) {
-    engine.render(gpuCtx, loupeTex, params, { originX: loupe.x, originY: loupe.y, dimsW: W, dimsH: H });
+    engine.render(gpuCtx, current, p, extra, loupeTex, 1, loupe.src, loupe.out);
   } else if (previewTex) {
-    engine.render(gpuCtx, previewTex, params, { originX: 0, originY: 0, dimsW: previewTex.width, dimsH: previewTex.height });
+    engine.render(gpuCtx, current, p, extra, previewTex, previewScale);
   }
 }
 
-/** Tamaño de la vista previa: el espacio disponible en píxeles reales de pantalla. */
-function previewSize(W: number, H: number): [number, number] {
+function drawThumbs() {
+  if (!engine || !thumbTex || !fullBitmap) return;
+  for (const fx of EFFECTS) {
+    const c = thumbCanvas[fx.id];
+    const g = geometry(fx, fullBitmap.width, fullBitmap.height);
+    c.width = Math.max(1, Math.round(g.outW * thumbScale));
+    c.height = Math.max(1, Math.round(g.outH * thumbScale));
+    c.hidden = false;
+    (c.nextElementSibling as HTMLElement | null)?.remove();
+    if (!thumbCtx[fx.id]) {
+      const ctx = c.getContext('webgpu');
+      if (!ctx) continue;
+      ctx.configure({ device: engine.device, format: engine.canvasFormat, alphaMode: 'opaque' });
+      thumbCtx[fx.id] = ctx;
+    }
+    engine.render(thumbCtx[fx.id], fx, params[fx.id], { ...extra, split: 0 }, thumbTex, thumbScale);
+  }
+}
+
+/** Escala de la vista previa: el espacio disponible en píxeles reales de pantalla. */
+function previewFit(): number {
+  const [W, H] = engine!.fullSize;
   const stage = $('stage').getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const maxW = Math.max(200, (stage.width - 32) * dpr);
   const maxH = Math.max(200, (stage.height - 32) * dpr);
-  const s = Math.min(1, maxW / W, maxH / H, 2048 / Math.max(W, H));
-  return [Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))];
+  // Se reserva espacio para el marco más alto (instantánea: 107/79 del lado corto).
+  return Math.min(1, maxW / W, maxH / (H * 1.1), 2048 / Math.max(W, H));
+}
+
+function sizeCanvasToPreview() {
+  if (!engine || !fullBitmap) return;
+  const [OW, OH] = engine.outputSize(current);
+  const stage = $('stage').getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const fitScale = Math.min(1, ((stage.width - 32) * dpr) / (OW * previewScale), ((stage.height - 32) * dpr) / (OH * previewScale));
+  canvas.width = Math.max(1, Math.round(OW * previewScale));
+  canvas.height = Math.max(1, Math.round(OH * previewScale));
+  canvas.style.width = `${(canvas.width * Math.min(1, fitScale)) / dpr}px`;
+  canvas.style.height = `${(canvas.height * Math.min(1, fitScale)) / dpr}px`;
 }
 
 async function buildPreview() {
-  if (!engine) return;
-  const [W, H] = engine.fullSize;
-  const [pw, ph] = previewSize(W, H);
-  const bmp = await createImageBitmap(fullBitmap!, { resizeWidth: pw, resizeHeight: ph, resizeQuality: 'high' });
+  if (!engine || !fullBitmap) return;
+  const s0 = previewFit();
+  const pw = Math.max(1, Math.round(fullBitmap.width * s0));
+  const ph = Math.max(1, Math.round(fullBitmap.height * s0));
+  const bmp = await createImageBitmap(fullBitmap, { resizeWidth: pw, resizeHeight: ph, resizeQuality: 'high' });
   previewTex?.destroy();
   previewTex = engine.uploadSrgb(bmp);
+  previewScale = pw / fullBitmap.width;
   bmp.close();
-  if (!loupe) {
-    canvas.width = pw;
-    canvas.height = ph;
-  }
+  if (!loupe) sizeCanvasToPreview();
   requestFrame();
 }
 
-let fullBitmap: ImageBitmap | null = null;
+async function buildThumbs() {
+  if (!engine || !fullBitmap) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const long = Math.round(84 * dpr);
+  const s = Math.min(1, long / Math.max(fullBitmap.width, fullBitmap.height));
+  const tw = Math.max(1, Math.round(fullBitmap.width * s));
+  const th = Math.max(1, Math.round(fullBitmap.height * s));
+  const bmp = await createImageBitmap(fullBitmap, { resizeWidth: tw, resizeHeight: th, resizeQuality: 'high' });
+  thumbTex?.destroy();
+  thumbTex = engine.uploadSrgb(bmp);
+  thumbScale = tw / fullBitmap.width;
+  bmp.close();
+  drawThumbs();
+}
 
 async function loadFile(file: File) {
   if (!engine || busy) return;
@@ -152,45 +255,55 @@ async function loadFile(file: File) {
   fullBitmap = bmp;
   fileName = file.name.replace(/\.[^.]+$/, '') || 'foto';
   loupe = null;
+  canvas.classList.remove('loupe');
   await engine.setImage(bmp);
   drop.hidden = true;
   canvas.hidden = false;
   hint.hidden = false;
   exportBtn.disabled = false;
   await buildPreview();
+  await buildThumbs();
   const mp = (bmp.width * bmp.height) / 1e6;
   info.textContent = `${bmp.width} × ${bmp.height} px (${mp.toFixed(1)} MP)`;
-  setStatus('Listo. Ajusta y exporta cuando quieras.');
+  setStatus('Listo. Elige un efecto, ajusta y exporta.');
+}
+
+function closeLoupe() {
+  loupe = null;
+  loupeTex?.destroy();
+  loupeTex = null;
+  canvas.classList.remove('loupe');
+  hint.textContent = 'Haz clic en la foto para verla al 100 %';
+  sizeCanvasToPreview();
+  requestFrame();
 }
 
 async function toggleLoupe(ev: MouseEvent) {
   if (!engine || !fullBitmap || busy) return;
   if (loupe) {
-    loupe = null;
-    loupeTex?.destroy();
-    loupeTex = null;
-    canvas.classList.remove('loupe');
-    hint.textContent = 'Haz clic en la foto para verla al 100 %';
-    await buildPreview();
+    closeLoupe();
     return;
   }
-  const [W, H] = engine.fullSize;
+  const [OW, OH] = engine.outputSize(current);
   const rect = canvas.getBoundingClientRect();
   const fx = (ev.clientX - rect.left) / rect.width;
   const fy = (ev.clientY - rect.top) / rect.height;
   const stage = $('stage').getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.min(W, Math.round((stage.width - 32) * dpr), 2048);
-  const h = Math.min(H, Math.round((stage.height - 32) * dpr), 2048);
-  const x = Math.round(Math.min(Math.max(fx * W - w / 2, 0), W - w));
-  const y = Math.round(Math.min(Math.max(fy * H - h / 2, 0), H - h));
-  const crop = await createImageBitmap(fullBitmap, x, y, w, h);
+  const w = Math.min(OW, Math.round((stage.width - 32) * dpr), 2048);
+  const h = Math.min(OH, Math.round((stage.height - 32) * dpr), 2048);
+  const ox = Math.round(Math.min(Math.max(fx * OW - w / 2, 0), OW - w));
+  const oy = Math.round(Math.min(Math.max(fy * OH - h / 2, 0), OH - h));
+  const [sx, sy, sw, sh] = engine.sourceRegion(current, ox, oy, w, h);
+  const crop = await createImageBitmap(fullBitmap, sx, sy, sw, sh);
   loupeTex?.destroy();
   loupeTex = engine.uploadSrgb(crop);
   crop.close();
-  loupe = { x, y, w, h };
+  loupe = { src: [sx, sy], out: [ox, oy] };
   canvas.width = w;
   canvas.height = h;
+  canvas.style.width = `${w / dpr}px`;
+  canvas.style.height = `${h / dpr}px`;
   canvas.classList.add('loupe');
   hint.textContent = 'Vista al 100 %, igual a la exportación. Clic para volver.';
   requestFrame();
@@ -207,11 +320,12 @@ async function doExport() {
   const t0 = performance.now();
   setStatus('Revelando a resolución completa…');
   try {
-    const blob = await engine.export(params, type, q, (f) => { bar.style.width = `${Math.round(f * 100)}%`; });
+    const blob = await engine.export(current, params[current.id], extra, type, q, (f) => { bar.style.width = `${Math.round(f * 100)}%`; });
     const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
+    const slug = current.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${fileName}-revelado.${ext}`;
+    a.download = `${fileName}-${slug}.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
@@ -228,6 +342,8 @@ async function doExport() {
 }
 
 async function init() {
+  initDate();
+  buildGallery();
   buildControls();
   const res = await Engine.create();
   if (typeof res === 'string') {
@@ -237,8 +353,9 @@ async function init() {
   }
   engine = res;
   engine.device.addEventListener('uncapturederror', (e) => {
-    console.error((e as GPUUncapturedErrorEvent).error.message);
-    setStatus(`Error de la tarjeta gráfica: ${(e as GPUUncapturedErrorEvent).error.message}`, 'error');
+    const msg = (e as GPUUncapturedErrorEvent).error.message;
+    console.error(msg);
+    setStatus(`Error de la tarjeta gráfica: ${msg}`, 'error');
   });
   engine.device.lost.then((l) => setStatus(`Se perdió la tarjeta gráfica (${l.message}). Recarga la página.`, 'error'));
   gpuCtx = canvas.getContext('webgpu');
@@ -263,12 +380,17 @@ async function init() {
     if (f) loadFile(f);
   });
   canvas.addEventListener('click', toggleLoupe);
-  $('vary').addEventListener('click', () => { params.seed = (params.seed % 9973) + 1 + Math.floor(Math.random() * 1000); requestFrame(); });
+  $('vary').addEventListener('click', () => {
+    extra.seed = 1 + Math.floor(Math.random() * 9000);
+    requestFrame();
+  });
   $('reset').addEventListener('click', () => {
-    for (const s of SLIDERS) (params[s.key] as number) = s.value;
+    params[current.id] = defaultsFor(current);
     buildControls();
     requestFrame();
   });
+  showDate.addEventListener('change', () => { params[current.id].showDate = showDate.checked ? 1 : 0; requestFrame(); });
+  dateInput.addEventListener('change', () => { syncDate(); requestFrame(); drawThumbs(); });
   exportBtn.addEventListener('click', doExport);
   formatSel.addEventListener('change', () => { qualityField.hidden = formatSel.value === 'image/png'; });
   let resizeTimer = 0;

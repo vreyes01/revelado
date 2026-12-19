@@ -3,25 +3,35 @@
 Efectos de imagen retro realistas que corren en el navegador con la tarjeta gráfica (WebGPU).
 Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ningún servidor.
 
-> Nombre de trabajo. Estado: **fase 0, prueba técnica** con un solo efecto.
+> Nombre de trabajo. Estado: **fase 1, MVP** con seis efectos.
 
 ## Qué hace hoy
 
 - Abre una foto (JPEG, PNG, WebP; HEIC solo en Safari) respetando la orientación EXIF.
-- Aplica **Retrato 400**, un negativo color de sensibilidad 400 simulado por etapas físicas:
-  exposición y balance, viñeta de lente, halación (halo rojo-naranja alrededor de luces fuertes),
-  difusión, curva característica por canal, escaneo y grano por capa de color.
-- Muestra una vista previa en vivo, comparación antes/después y una lupa al 100 % (clic en la foto).
+- Seis efectos, cada uno simulado por etapas físicas y con sus propios ajustes:
+  - **Retrato 400:** negativo color suave, halación roja en luces fuertes, grano por capa de color.
+  - **Plata 400:** blanco y negro pancromático con grano de plata y virado sepia opcional.
+  - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.
+  - **VHS:** imagen a 480 líneas, color con poco ancho de banda y corrido, realce de bordes, ruido de cinta,
+    falla de tracking y texto en pantalla con fecha.
+  - **Desechable:** flash frontal, lente de plástico blando en las esquinas, aberración cromática,
+    película de consumo y fecha naranja impresa en la película.
+  - **CCD 2000:** compacta digital de unos 3 MP con ruido de color, nitidez exagerada, borde morado en luces
+    quemadas y compresión JPEG real (DCT 8 x 8 y color 4:2:0).
+- Galería con miniaturas de la propia foto, comparación antes/después y lupa al 100 % (clic en la foto).
 - Exporta a **resolución completa** en JPEG, PNG o WebP, procesando por mosaicos de 2048 px.
 
 ## Cómo está hecho
 
 - TypeScript + Vite, sin frameworks.
-- Shaders WGSL en `src/gpu/`: `common.wgsl` (color y ruido), `glow.wgsl` (mapas de halación y difusión),
-  `film.wgsl` (la emulsión).
+- Shaders WGSL en `src/gpu/`: `common.wgsl` (color y ruido), `text.wgsl` (dígitos de siete segmentos),
+  `glow.wgsl` (halación, difusión y suavidad), `vhs.wgsl` (cadena de video), `ccd.wgsl` (cámara y JPEG)
+  y `final.wgsl` (pase final por píxel). Los efectos y sus ajustes están en `src/effects.ts`.
 - Todo se procesa en luz lineal y con parámetros relativos al tamaño del cuadro, así la vista previa,
-  la lupa y la exportación dan el mismo resultado. Los mosaicos no dejan costuras: el resultado es
-  idéntico con cualquier tamaño de mosaico.
+  la lupa y la exportación dan el mismo resultado.
+- Lo que necesita vecinos lejanos (halación, cuadro de video, imagen de la cámara) se calcula una vez para la
+  imagen entera a baja resolución. Por eso los mosaicos no dejan costuras: el resultado es idéntico con
+  cualquier tamaño de mosaico.
 
 ## Desarrollo
 

@@ -45,3 +45,10 @@ fn blur(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   }
   return vec4f(acc / wsum, 1.0);
 }
+
+// Copia suavizada de la imagen (para lentes blandos y química de instantánea).
+@fragment
+fn copy(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let uv = pos.xy / gu.outSize;
+  return vec4f(textureSampleLevel(src, samp, uv, 0.0).rgb * gu.exposure, 1.0);
+}

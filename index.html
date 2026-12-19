@@ -13,7 +13,7 @@
       <div class="brand">
         <span class="mark" aria-hidden="true"></span>
         <span class="name">Revelado</span>
-        <span class="tag">prueba técnica · fase 0</span>
+        <span class="tag">efectos retro en tu navegador</span>
       </div>
       <div class="status" id="status" role="status">Preparando la tarjeta gráfica…</div>
     </header>
@@ -34,15 +34,22 @@
       </section>
 
       <aside class="panel" id="panel">
+        <div class="gallery" id="gallery" aria-label="Efectos"></div>
+
         <div class="effect">
-          <div class="effect-name">Retrato 400</div>
-          <div class="effect-desc">Negativo color de sensibilidad 400: contraste suave, piel cálida, grano fino y halación en las luces.</div>
+          <div class="effect-name" id="effectName">Retrato 400</div>
+          <div class="effect-desc" id="effectDesc"></div>
         </div>
 
         <div class="controls" id="controls"></div>
 
+        <div class="date-row" id="dateRow" hidden>
+          <label class="check"><input type="checkbox" id="showDate" /> Mostrar fecha</label>
+          <input type="date" id="date" />
+        </div>
+
         <div class="row">
-          <button class="btn" id="vary" type="button">Variar grano</button>
+          <button class="btn" id="vary" type="button">Variar</button>
           <button class="btn" id="reset" type="button">Restablecer</button>
         </div>
 
