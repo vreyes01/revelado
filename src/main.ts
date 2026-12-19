@@ -364,7 +364,9 @@ async function init() {
     return;
   }
   gpuCtx.configure({ device: engine.device, format: engine.canvasFormat, alphaMode: 'opaque' });
-  setStatus(`Tarjeta gráfica lista (texturas de hasta ${engine.maxDim} px). Elige una foto.`);
+  setStatus(engine.software
+    ? 'Sin tarjeta gráfica disponible: se usa el modo de software, que es más lento. Elige una foto.'
+    : `Tarjeta gráfica lista (texturas de hasta ${engine.maxDim} px). Elige una foto.`, engine.software ? 'warn' : 'ok');
 
   $<HTMLInputElement>('file').addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];

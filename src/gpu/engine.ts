@@ -100,13 +100,41 @@ export class Engine {
     if (!('gpu' in navigator) || !navigator.gpu) {
       return 'Este navegador no tiene WebGPU. Prueba con Chrome o Edge actualizados, Safari 26 o Firefox en Windows.';
     }
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) return 'WebGPU está disponible, pero no se encontró una tarjeta gráfica compatible.';
-    const device = await adapter.requestDevice({
-      requiredLimits: { maxTextureDimension2D: adapter.limits.maxTextureDimension2D },
-    });
-    return new Engine(device, navigator.gpu.getPreferredCanvasFormat());
+    // Algunos equipos no entregan adaptador con ciertas opciones: se prueba con varias,
+    // y al final con el adaptador de software si el navegador lo ofrece.
+    const attempts: Array<GPURequestAdapterOptions | undefined> = [
+      { powerPreference: 'high-performance' },
+      undefined,
+      { powerPreference: 'low-power' },
+      { forceFallbackAdapter: true },
+    ];
+    let adapter: GPUAdapter | null = null;
+    for (const opts of attempts) {
+      try {
+        adapter = await navigator.gpu.requestAdapter(opts);
+      } catch {
+        adapter = null;
+      }
+      if (adapter) break;
+    }
+    if (!adapter) {
+      return 'El navegador tiene WebGPU, pero no deja usar la tarjeta gráfica. Revisa que la aceleración por hardware esté activada en la configuración del navegador y que los drivers de video estén al día.';
+    }
+    let device: GPUDevice;
+    try {
+      device = await adapter.requestDevice({
+        requiredLimits: { maxTextureDimension2D: adapter.limits.maxTextureDimension2D },
+      });
+    } catch {
+      device = await adapter.requestDevice();
+    }
+    const engine = new Engine(device, navigator.gpu.getPreferredCanvasFormat());
+    engine.software = Boolean((adapter.info as GPUAdapterInfo & { isFallbackAdapter?: boolean }).isFallbackAdapter);
+    return engine;
   }
+
+  /** true si se usa el adaptador de software (más lento). */
+  software = false;
 
   get fullSize(): [number, number] {
     return this.full ? [this.full.width, this.full.height] : [0, 0];
