@@ -101,6 +101,18 @@ export abstract class BaseEngine {
     ]);
   }
 
+  /**
+   * Clave de los mapas auxiliares: si no cambia, no hay que recalcularlos. Así, mover un
+   * control como el grano o la intensidad solo repite el pase final, que es barato.
+   */
+  protected auxKey(fx: EffectDef, p: Params, x: Extra): string {
+    if (fx.aux === 'film') return `film|${p.exposure}`;
+    const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
+    u[17] = 0; // intensidad
+    u[18] = 0; // comparación antes/después
+    return `${fx.aux}|${Array.from(u).join(',')}`;
+  }
+
   abstract setImage(full: ImageBitmap): Promise<void>;
   abstract makeSource(bitmap: ImageBitmap): Source;
   abstract freeSource(src: Source): void;

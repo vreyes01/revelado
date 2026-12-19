@@ -14,7 +14,8 @@ import {
 /**
  * Motor de respaldo con WebGL2, para navegadores o equipos sin WebGPU.
  * Usa los mismos efectos y el mismo orden de pases que el motor WebGPU.
- * Dibuja en un canvas propio y copia el resultado al canvas visible.
+ * Dibuja directo en el canvas principal; las miniaturas se leen de un búfer y se copian
+ * a sus canvas 2D, que son pequeños.
  */
 
 interface GLTex extends Source {
@@ -45,7 +46,10 @@ export class GLEngine extends BaseEngine {
   private progs: Record<string, WebGLProgram> = {};
   private tex: Record<string, GLTex> = {};
   private dummy: GLTex;
-  private errorCb: (msg: string) => void = () => {};
+  private thumbOut: GLTex | null = null;
+  private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private cacheKey = '';
+  private cacheAux: GLTex[] = [];
 
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     super();
@@ -73,10 +77,16 @@ export class GLEngine extends BaseEngine {
     this.dummy = this.makeTex(1, 1, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, false);
   }
 
-  /** Devuelve el motor, o un texto que explica por qué no hay WebGL2. */
-  static create(): GLEngine | string {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  /** Devuelve el motor, o un texto que explica por qué no hay WebGL2. Dibuja en `canvas`. */
+  static create(canvas: HTMLCanvasElement): GLEngine | string {
+    // Primero se prueba en un canvas aparte, para no amarrar el canvas visible si no sirve.
+    const probe = document.createElement('canvas').getContext('webgl2');
+    if (!probe) return 'Este navegador no tiene WebGPU ni WebGL2, así que no puede usar la tarjeta gráfica.';
+    if (!probe.getExtension('EXT_color_buffer_float') && !probe.getExtension('EXT_color_buffer_half_float')) {
+      return 'La tarjeta gráfica no permite las texturas de 16 bits que necesitan los efectos.';
+    }
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) return 'Este navegador no tiene WebGPU ni WebGL2, así que no puede usar la tarjeta gráfica.';
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
       return 'La tarjeta gráfica no permite las texturas de 16 bits que necesitan los efectos.';
@@ -162,17 +172,27 @@ export class GLEngine extends BaseEngine {
     this.free(src as GLTex);
   }
 
-  attach(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  /** El canvas principal dibuja directo; otro canvas (miniatura) recibe una copia 2D. */
+  attach(canvas: HTMLCanvasElement): unknown {
+    if (canvas === this.canvas) return { main: true };
     return canvas.getContext('2d');
   }
 
   onError(cb: (msg: string) => void): void {
-    this.errorCb = cb;
     this.canvas.addEventListener('webglcontextlost', () => cb('se perdió el contexto de la tarjeta gráfica'));
+  }
+
+  /** Ubicación de un uniform, guardada para no pedirla en cada cuadro. */
+  private loc(prog: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let m = this.locs.get(prog);
+    if (!m) { m = new Map(); this.locs.set(prog, m); }
+    if (!m.has(name)) m.set(name, this.gl.getUniformLocation(prog, name));
+    return m.get(name) ?? null;
   }
 
   async setImage(full: ImageBitmap): Promise<void> {
     this.full = full;
+    this.cacheKey = '';
     for (const t of Object.values(this.tex)) this.free(t);
     this.tex = {};
     const W = full.width, H = full.height;
@@ -196,7 +216,7 @@ export class GLEngine extends BaseEngine {
   private setU(prog: WebGLProgram, u: Float32Array) {
     const gl = this.gl;
     U_FIELDS.forEach((f, i) => {
-      const loc = gl.getUniformLocation(prog, `u.${f}`);
+      const loc = this.loc(prog, `u.${f}`);
       if (loc) gl.uniform4fv(loc, u.subarray(i * 4, i * 4 + 4));
     });
   }
@@ -205,7 +225,7 @@ export class GLEngine extends BaseEngine {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
-    const loc = gl.getUniformLocation(prog, name);
+    const loc = this.loc(prog, name);
     if (loc) gl.uniform1i(loc, unit);
   }
 
@@ -220,8 +240,8 @@ export class GLEngine extends BaseEngine {
     const gl = this.gl;
     const prog = this.progs[name];
     gl.useProgram(prog);
-    gl.uniform4f(gl.getUniformLocation(prog, 'g0'), output.width, output.height, prm[0], prm[1]);
-    gl.uniform4f(gl.getUniformLocation(prog, 'g1'), prm[2], prm[3], prm[4], prm[5]);
+    gl.uniform4f(this.loc(prog, 'g0'), output.width, output.height, prm[0], prm[1]);
+    gl.uniform4f(this.loc(prog, 'g1'), prm[2], prm[3], prm[4], prm[5]);
     this.bindTex(prog, 'src', 0, input);
     this.draw(output, output.width, output.height);
   }
@@ -237,6 +257,14 @@ export class GLEngine extends BaseEngine {
 
   /** Calcula los mapas auxiliares del efecto para la imagen entera. */
   private prepare(fx: EffectDef, p: Params, x: Extra): GLTex[] {
+    const key = this.auxKey(fx, p, x);
+    if (key === this.cacheKey) return this.cacheAux;
+    this.cacheAux = this.computeAux(fx, p, x);
+    this.cacheKey = key;
+    return this.cacheAux;
+  }
+
+  private computeAux(fx: EffectDef, p: Params, x: Extra): GLTex[] {
     const t = this.tex;
     const expo = Math.pow(2, p.exposure);
     if (fx.aux === 'film') {
@@ -274,7 +302,7 @@ export class GLEngine extends BaseEngine {
     const prog = this.progs.final;
     gl.useProgram(prog);
     this.setU(prog, u);
-    gl.uniform2f(gl.getUniformLocation(prog, 'flipY'), target ? 0 : 1, h);
+    gl.uniform2f(this.loc(prog, 'flipY'), target ? 0 : 1, h);
     this.bindTex(prog, 'src', 0, src);
     this.bindTex(prog, 'aux0', 1, aux[0]);
     this.bindTex(prog, 'aux1', 2, aux[1]);
@@ -285,17 +313,26 @@ export class GLEngine extends BaseEngine {
   render(target: unknown, fx: EffectDef, p: Params, x: Extra, src: Source,
     scale: number, srcOrigin: [number, number] = [0, 0], outOrigin: [number, number] = [0, 0]): void {
     if (!this.full) return;
+    const gl = this.gl;
+    const aux = this.prepare(fx, p, x);
+    const u = this.uniforms(fx, p, x, { scale, srcOrigin, outOrigin });
+    if ((target as { main?: boolean }).main) {
+      this.finalPass(u, src as GLTex, aux, null, this.canvas.width, this.canvas.height);
+      return;
+    }
+    // Miniatura: se dibuja en un búfer y se copia a su canvas 2D.
     const ctx = target as CanvasRenderingContext2D;
     const w = ctx.canvas.width, h = ctx.canvas.height;
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
+    if (!this.thumbOut || this.thumbOut.width < w || this.thumbOut.height < h) {
+      if (this.thumbOut) this.free(this.thumbOut);
+      this.thumbOut = this.makeTex(Math.max(w, 256), Math.max(h, 256), gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
     }
-    const aux = this.prepare(fx, p, x);
-    this.finalPass(this.uniforms(fx, p, x, { scale, srcOrigin, outOrigin }), src as GLTex, aux, null, w, h);
-    const err = this.gl.getError();
-    if (err !== this.gl.NO_ERROR) this.errorCb(`error de WebGL ${err}`);
-    ctx.drawImage(this.canvas, 0, 0);
+    this.finalPass(u, src as GLTex, aux, this.thumbOut, w, h);
+    const px = new Uint8ClampedArray(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.thumbOut.fbo);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    ctx.putImageData(new ImageData(px, w, h), 0, 0);
   }
 
   async export(fx: EffectDef, p: Params, x: Extra, type: string, quality: number, onProgress: (f: number) => void): Promise<Blob> {

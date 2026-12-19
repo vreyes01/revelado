@@ -28,6 +28,8 @@ export class Engine extends BaseEngine {
   private dummy: GPUTexture;
 
   private tex: Record<string, GPUTexture> = {};
+  private cacheKey = '';
+  private cacheAux: GPUTexture[] = [];
 
   private constructor(device: GPUDevice, canvasFormat: GPUTextureFormat) {
     super();
@@ -143,6 +145,7 @@ export class Engine extends BaseEngine {
 
   async setImage(full: ImageBitmap): Promise<void> {
     this.full = full;
+    this.cacheKey = '';
     for (const t of Object.values(this.tex)) t.destroy();
     this.tex = {};
     const W = full.width, H = full.height;
@@ -183,6 +186,14 @@ export class Engine extends BaseEngine {
 
   /** Calcula los mapas auxiliares del efecto para la imagen entera. */
   private prepare(enc: GPUCommandEncoder, fx: EffectDef, p: Params, x: Extra): GPUTexture[] {
+    const key = this.auxKey(fx, p, x);
+    if (key === this.cacheKey) return this.cacheAux;
+    this.cacheAux = this.computeAux(enc, fx, p, x);
+    this.cacheKey = key;
+    return this.cacheAux;
+  }
+
+  private computeAux(enc: GPUCommandEncoder, fx: EffectDef, p: Params, x: Extra): GPUTexture[] {
     const t = this.tex;
     const expo = Math.pow(2, p.exposure);
     if (fx.aux === 'film') {

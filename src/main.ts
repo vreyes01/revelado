@@ -359,10 +359,10 @@ async function init() {
   let res: BaseEngine | string = forceGL ? 'forzado' : await Engine.create();
   if (typeof res === 'string') {
     gpuProblem = res;
-    res = GLEngine.create();
+    res = GLEngine.create(canvas);
   } else if (res.software) {
     // WebGPU solo por software es lento: si WebGL2 usa la tarjeta gráfica, es mejor.
-    const gl = GLEngine.create();
+    const gl = GLEngine.create(canvas);
     if (typeof gl !== 'string') res = gl;
   }
   if (typeof res === 'string') {
