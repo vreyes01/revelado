@@ -18,7 +18,9 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
   - **Plata 400:** blanco y negro pancromático con grano de plata y virado sepia opcional.
   - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.
   - **VHS:** imagen a 480 líneas, color con poco ancho de banda y corrido, realce de bordes, ruido de cinta,
-    falla de tracking y texto en pantalla con fecha.
+    falla de tracking, señal compuesta (arcoíris en detalles finos), cinta gastada (imagen doblada arriba,
+    pérdidas, color que se va), copia de copia, estela de las luces, texto de reproducción o de grabación
+    con hora y fecha, y recorte 4:3.
   - **Desechable:** flash frontal, lente de plástico blando en las esquinas, aberración cromática,
     película de consumo y fecha naranja impresa en la película.
   - **CCD 2000:** compacta digital de unos 3 MP con ruido de color, nitidez exagerada, borde morado en luces

@@ -22,6 +22,11 @@ export interface Params {
   leak: number;         // fugas de luz
   dust: number;         // polvo y rayas del escaneo
   border: number;       // 0 o 1: borde de película de 35 mm con perforaciones
+  composite: number;    // VHS: artefactos de señal compuesta (arcoíris y puntos)
+  wear: number;         // VHS: cinta gastada
+  generation: number;   // VHS: generaciones de copia (1 = original)
+  osd: number;          // VHS: texto en pantalla (0 nada, 1 reproducción, 2 grabación)
+  ratio43: number;      // VHS: recorte a 4:3
 }
 
 export type ParamKey = keyof Params;
@@ -79,12 +84,16 @@ const S = {
   chemistry: { key: 'chemistry', label: 'Revelado disparejo', min: 0, max: 1, step: 0.01, format: pct },
   leak: { key: 'leak', label: 'Fugas de luz', min: 0, max: 1.5, step: 0.01, format: pct },
   dust: { key: 'dust', label: 'Polvo y rayas', min: 0, max: 1.5, step: 0.01, format: pct },
+  composite: { key: 'composite', label: 'Señal compuesta', min: 0, max: 1, step: 0.01, format: pct },
+  wear: { key: 'wear', label: 'Cinta gastada', min: 0, max: 1, step: 0.01, format: pct },
+  generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
 } satisfies Record<string, SliderDef>;
 
 export const BASE: Params = {
   intensity: 1, exposure: 0, temperature: 0, grain: 1, grainSize: 1, halation: 1, bloom: 0.6,
   vignette: 0.4, softness: 0, tone: 0, flash: 0, bleed: 1, tracking: 0.4, noise: 1, sharpen: 1,
   quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
+  composite: 0, wear: 0, generation: 1, osd: 1, ratio43: 0,
 };
 
 /** Ajustes de película comunes: fugas de luz, polvo y años. */
@@ -137,9 +146,9 @@ export const EFFECTS: EffectDef[] = [
   },
   {
     id: 3, name: 'VHS', family: 'Video',
-    description: 'Cinta de video casera: poca resolución, color corrido, realce de bordes, ruido de cinta y falla de tracking.',
-    sliders: [S.intensity, S.exposure, S.bleed, S.tapeNoise, S.tracking, S.edge],
-    defaults: { noise: 1, tracking: 0.4, bleed: 1, sharpen: 1 }, hasDate: true, aux: 'vhs',
+    description: 'Cinta de video casera: poca resolución, color corrido y desfasado, realce de bordes, ruido de cinta, arcoíris de la señal compuesta y falla de tracking.',
+    sliders: [S.intensity, S.exposure, S.bleed, S.composite, S.tapeNoise, S.tracking, S.wear, S.generation, S.edge],
+    defaults: { noise: 1, tracking: 0.4, bleed: 1, sharpen: 1, composite: 0.5, wear: 0.25, generation: 1, osd: 1 }, hasDate: true, aux: 'vhs',
   },
   {
     id: 4, name: 'Desechable', family: 'Cámaras',
@@ -189,6 +198,13 @@ export function geometry(fx: EffectDef, W: number, H: number, p?: Params): Geome
       rect: [left, top, side, side],
       crop: [Math.floor((W - side) / 2), Math.floor((H - side) / 2)],
     };
+  }
+  if (fx.aux === 'vhs' && p && p.ratio43 > 0.5) {
+    // Cuadro de televisión 4:3, recortado al centro.
+    let cw = W, ch = H;
+    if (W / H > 4 / 3) cw = Math.round((H * 4) / 3);
+    else ch = Math.round((W * 3) / 4);
+    return { outW: cw, outH: ch, rect: [0, 0, cw, ch], crop: [Math.floor((W - cw) / 2), Math.floor((H - ch) / 2)] };
   }
   if (fx.canBorder && p && p.border > 0.5) {
     // Película de 35 mm: cuadro de 36 x 24 mm en una tira de 35 mm de ancho.

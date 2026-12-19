@@ -36,7 +36,7 @@ precision highp sampler2D;
 out vec4 fragOut;
 `;
 
-const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k'];
+const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k', 'm'];
 
 export class GLEngine extends BaseEngine {
   readonly kind = 'webgl2' as const;
@@ -282,6 +282,11 @@ export class GLEngine extends BaseEngine {
     }
     const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
     if (fx.aux === 'vhs') {
+      const [vw, vh] = videoSize(u[6], u[7]);
+      if (t.vidA.width !== vw || t.vidA.height !== vh) {
+        this.free(t.vidA); this.free(t.vidB);
+        t.vidA = this.rt(vw, vh); t.vidB = this.rt(vw, vh);
+      }
       u[2] = t.vidA.width; u[3] = t.vidA.height;
       this.auxPass('vhsPrep', u, t.small, t.vidA);
       this.auxPass('vhsLine', u, t.vidA, t.vidB);

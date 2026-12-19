@@ -217,6 +217,13 @@ export class Engine extends BaseEngine {
     }
     const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
     if (fx.aux === 'vhs') {
+      // El cuadro de video sigue la proporción del área de la foto (cambia con el 4:3).
+      const [vw, vh] = videoSize(u[6], u[7]);
+      if (t.vidA.width !== vw || t.vidA.height !== vh) {
+        t.vidA.destroy(); t.vidB.destroy();
+        const rt = () => this.device.createTexture({ size: [vw, vh], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+        t.vidA = rt(); t.vidB = rt();
+      }
       u[2] = t.vidA.width; u[3] = t.vidA.height;
       this.device.queue.writeBuffer(this.auxU, 0, u);
       this.pass(enc, 'vhsPrep', this.auxU, t.small, t.vidA);

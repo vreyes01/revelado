@@ -20,6 +20,9 @@ const dateRow = $('dateRow');
 const dateInput = $<HTMLInputElement>('date');
 const showDate = $<HTMLInputElement>('showDate');
 const borderRow = $('borderRow');
+const vhsRow = $('vhsRow');
+const osdSel = $<HTMLSelectElement>('osd');
+const ratioBox = $<HTMLInputElement>('ratio43');
 const borderBox = $<HTMLInputElement>('border');
 
 // Cada efecto guarda sus propios ajustes.
@@ -139,6 +142,9 @@ function buildControls() {
   showDate.checked = p.showDate > 0.5;
   borderRow.hidden = !current.canBorder;
   borderBox.checked = p.border > 0.5;
+  vhsRow.hidden = current.aux !== 'vhs';
+  osdSel.value = String(Math.round(p.osd));
+  ratioBox.checked = p.ratio43 > 0.5;
   $('effectName').textContent = current.name;
   $('effectDesc').textContent = current.description;
 }
@@ -414,13 +420,16 @@ async function init() {
     requestFrame();
   });
   showDate.addEventListener('change', () => { params[current.id].showDate = showDate.checked ? 1 : 0; requestFrame(); });
-  borderBox.addEventListener('change', () => {
-    params[current.id].border = borderBox.checked ? 1 : 0;
+  // Cambios de geometría (borde de película, 4:3): cambia el tamaño de salida.
+  const geometryChanged = () => {
     if (loupe) closeLoupe();
     else sizeCanvasToPreview();
     requestFrame();
     drawThumbs();
-  });
+  };
+  borderBox.addEventListener('change', () => { params[current.id].border = borderBox.checked ? 1 : 0; geometryChanged(); });
+  ratioBox.addEventListener('change', () => { params[current.id].ratio43 = ratioBox.checked ? 1 : 0; geometryChanged(); });
+  osdSel.addEventListener('change', () => { params[current.id].osd = Number(osdSel.value); requestFrame(); });
   dateInput.addEventListener('change', () => { syncDate(); requestFrame(); drawThumbs(); });
   exportBtn.addEventListener('click', doExport);
   formatSel.addEventListener('change', () => { qualityField.hidden = formatSel.value === 'image/png'; });

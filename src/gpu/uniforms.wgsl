@@ -11,6 +11,7 @@ struct U {
   date: vec4f,     // año, mes, día, mostrar
   h: vec4f,        // nitidez, calidad JPEG, aberración, química
   k: vec4f,        // fugas de luz, polvo y rayas, borde de película, libre
+  m: vec4f,        // VHS: señal compuesta, cinta gastada, generación, texto en pantalla
 }
 
 @group(0) @binding(0) var<uniform> u: U;

@@ -28,7 +28,7 @@ export const HAL_SIGMA = 0.0045;  // en fracción del lado largo
 export const BLOOM_SIGMA = 0.025;
 export const SOFT_SIGMA = 0.0025;
 export const TILE = 2048;
-export const U_BYTES = 176;      // tamaño del bloque de parámetros (11 vec4)
+export const U_BYTES = 192;      // tamaño del bloque de parámetros (12 vec4)
 export const MARGIN = 64;         // vecindad para la aberración cromática al exportar por mosaicos
 
 export function fit(w: number, h: number, long: number): [number, number] {
@@ -42,8 +42,9 @@ export function camSize(W: number, H: number): [number, number] {
   return [Math.max(8, Math.round(cw0 / 8) * 8), Math.max(8, Math.round(ch0 / 8) * 8)];
 }
 
-export function videoSize(W: number, H: number): [number, number] {
-  return [Math.max(240, Math.round((VIDEO_LINES * W) / H)), VIDEO_LINES];
+/** Cuadro de video de 480 líneas con la proporción del área de la foto. */
+export function videoSize(w: number, h: number): [number, number] {
+  return [Math.max(240, Math.round((VIDEO_LINES * w) / h)), VIDEO_LINES];
 }
 
 /**
@@ -79,7 +80,7 @@ export abstract class BaseEngine {
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
-  /** Parámetros del shader para una vista (11 vec4, mismo orden que uniforms.wgsl). */
+  /** Parámetros del shader para una vista (12 vec4, mismo orden que uniforms.wgsl). */
   protected uniforms(fx: EffectDef, p: Params, x: Extra, v: View): Float32Array<ArrayBuffer> {
     const [W, H] = this.fullSize;
     const g = geometry(fx, W, H, p);
@@ -98,6 +99,7 @@ export abstract class BaseEngine {
       x.date[0], x.date[1], x.date[2], fx.hasDate ? p.showDate : 0,
       p.sharpen, p.quality, p.aberration, p.chemistry,
       p.leak, p.dust, border, 0,
+      p.composite, p.wear, p.generation, p.osd,
     ]);
   }
 

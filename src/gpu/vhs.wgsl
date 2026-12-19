@@ -5,34 +5,64 @@
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var src: texture_2d<f32>;
 
+// Dos puntos de la hora, como dos cuadraditos.
+fn colonDist(p: vec2f) -> f32 {
+  let a = abs(p - vec2f(0.0, 0.3)) - vec2f(0.055);
+  let b = abs(p - vec2f(0.0, 0.7)) - vec2f(0.055);
+  return min(max(a.x, a.y), max(b.x, b.y)) + 0.055;
+}
+
 // Pase 1: imagen a 480 líneas, gamma de video, texto en pantalla y paso a YIQ.
 @fragment
 fn vhsPrep(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let dims = u.a.zw;
   let uv = pos.xy / dims;
-  var v = linearToSrgb(textureSampleLevel(src, samp, uv, 0.0).rgb * u.d.w);
+  // Área de la foto dentro de la fuente (recorte 4:3 si está activo).
+  let uvSrc = (u.b.zw + uv * u.imgRect.zw) / u.c.xy;
+  var v = linearToSrgb(textureSampleLevel(src, samp, uvSrc, 0.0).rgb * u.d.w);
 
-  if (u.date.w > 0.5) {
+  let osd = u32(u.m.w + 0.5);
+  let seed = u32(u.c.w);
+  if (osd > 0u) {
     let ch = dims.y * 0.052;
     let px = 1.0 / ch;
-    // "PLAY" arriba a la izquierda, con el triángulo de reproducción.
-    let pPlay = (pos.xy - vec2f(dims.x * 0.07, dims.y * 0.075)) / ch;
-    var play = array<u32, 4>(0x73u, 0x38u, 0x77u, 0x6Eu);
     var d = 1e5;
-    for (var i = 0u; i < 4u; i++) {
-      d = min(d, glyphDist(pPlay - vec2f(f32(i) * 0.82, 0.0), play[i], 0.0, true));
+    var red = 1e5;
+    let pTop = (pos.xy - vec2f(dims.x * 0.07, dims.y * 0.075)) / ch;
+    if (osd == 1u) {
+      // "PLAY" con el triángulo de reproducción.
+      var play = array<u32, 4>(0x73u, 0x38u, 0x77u, 0x6Eu);
+      for (var i = 0u; i < 4u; i++) {
+        d = min(d, glyphDist(pTop - vec2f(f32(i) * 0.82, 0.0), play[i], 0.0, true));
+      }
+      let tp = pTop - vec2f(4.0 * 0.82 + 0.35, 0.0);
+      let tri = max(-tp.x, abs(tp.y - 0.5) - 0.5 * (1.0 - tp.x / 0.75)) * 0.8;
+      d = min(d, max(tri, 0.0));
+    } else {
+      // Videocámara grabando: punto rojo, "REC" y la hora.
+      red = length(pTop - vec2f(0.3, 0.5)) - 0.32;
+      var rec = array<u32, 3>(0x50u, 0x79u, 0x39u);
+      for (var i = 0u; i < 3u; i++) {
+        d = min(d, glyphDist(pTop - vec2f(0.95 + f32(i) * 0.82, 0.0), rec[i], 0.0, true));
+      }
+      let hh = (seed * 37u) % 12u + 1u;
+      let mm = (seed * 11u + 7u) % 60u;
+      let pT = (pos.xy - vec2f(dims.x * 0.93 - 3.3 * ch, dims.y * 0.075)) / ch;
+      d = min(d, glyphDist(pT, digitMask(hh / 10u), 0.0, true));
+      d = min(d, glyphDist(pT - vec2f(0.78, 0.0), digitMask(hh % 10u), 0.0, true));
+      d = min(d, colonDist(pT - vec2f(1.42, 0.0)));
+      d = min(d, glyphDist(pT - vec2f(1.7, 0.0), digitMask(mm / 10u), 0.0, true));
+      d = min(d, glyphDist(pT - vec2f(2.48, 0.0), digitMask(mm % 10u), 0.0, true));
     }
-    let tp = pPlay - vec2f(4.0 * 0.82 + 0.35, 0.0);
-    let tri = max(-tp.x, abs(tp.y - 0.5) - 0.5 * (1.0 - tp.x / 0.75)) * 0.8;
-    d = min(d, max(tri, 0.0));
-    // Fecha abajo a la izquierda: día, mes, año.
-    let pDate = (pos.xy - vec2f(dims.x * 0.07, dims.y * 0.86)) / ch;
-    d = min(d, dateDist(pDate, u32(u.date.z), u32(u.date.y), u32(u.date.x) % 100u, 0.0, true));
-    // Relleno del triángulo: distancia 0 dentro; el contorno oscuro rodea todo el texto.
+    if (u.date.w > 0.5) {
+      let pDate = (pos.xy - vec2f(dims.x * 0.07, dims.y * 0.86)) / ch;
+      d = min(d, dateDist(pDate, u32(u.date.z), u32(u.date.y), u32(u.date.x) % 100u, 0.0, true));
+    }
     let core = 1.0 - smoothstep(0.06 - px, 0.06 + px, d);
-    let shadow = 1.0 - smoothstep(0.09, 0.2, d);
+    let shadow = 1.0 - smoothstep(0.09, 0.2, min(d, red));
     v = mix(v, vec3f(0.04), shadow * 0.55);
     v = mix(v, vec3f(0.97), core);
+    v = mix(v, vec3f(0.92, 0.08, 0.06), 1.0 - smoothstep(-px, px, red));
   }
 
   let y = dot(v, vec3f(0.299, 0.587, 0.114));
@@ -51,19 +81,34 @@ fn rowLoad(x: f32, y: i32) -> vec3f {
   return mix(a, b, xf - f32(x0));
 }
 
-// Pase 2: ancho de banda de la cinta, realce de bordes, ruido, tracking y pérdidas.
+// Señal compuesta: el color viaja modulado sobre una subportadora encima de la luminancia.
+fn compSignal(yiq: vec3f, x: f32, w: f32, ph: f32) -> f32 {
+  return yiq.x + yiq.y * cos(w * x + ph) + yiq.z * sin(w * x + ph);
+}
+
+// Pase 2: ancho de banda de la cinta, señal compuesta, realce de bordes, ruido, desgaste,
+// generaciones de copia, tracking y pérdidas.
 @fragment
 fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let dims = u.a.zw;
   let seed = u32(u.c.w);
   let noise = u.g.w;
   let bleed = max(u.g.y, 0.05);
+  let comp = u.m.x;
+  let wear = u.m.y;
+  let gen = max(u.m.z, 1.0) - 1.0;           // 0 = original
   let sc = dims.x / 640.0;
   let yi = i32(pos.y);
   let yf = f32(yi);
 
   // Inestabilidad horizontal de cada línea.
-  var off = (hashGauss(vec2i(0, yi), seed) * 0.3 + valueNoise(vec2f(0.5, yf * 0.07), seed + 3u) * 0.9) * noise * sc;
+  var off = (hashGauss(vec2i(0, yi), seed) * 0.3 + valueNoise(vec2f(0.5, yf * 0.07), seed + 3u) * 0.9) * noise * sc * (1.0 + 0.4 * gen);
+  // Cinta gastada: la parte de arriba del cuadro se dobla (falla de base de tiempo).
+  let topBand = dims.y * 0.12;
+  if (yf < topBand) {
+    let t = 1.0 - yf / topBand;
+    off += wear * (14.0 + 8.0 * valueNoise(vec2f(yf * 0.2, 1.0), seed + 21u)) * sc * t * t;
+  }
   // Banda de tracking: líneas desplazadas y con ruido cerca del borde inferior.
   let bandY = dims.y * (0.80 + 0.08 * hash01(vec2i(7, 7), seed));
   let band = exp(-pow((yf - bandY) / (dims.y * 0.018), 2.0)) * u.g.z;
@@ -73,42 +118,79 @@ fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   off += hs * 12.0 * sc;
   let x = pos.x - off;
 
-  // Luminancia: algo borrosa y con realce de bordes horizontal.
-  let s1 = 0.9 * sc;
-  let s2 = 2.8 * sc;
+  // Subportadora de color: ~188 ciclos por línea; la fase se invierte en cada línea.
+  let P = 3.4 * sc;
+  let wsc = 6.2831853 / P;
+  let ph = select(0.0, 3.14159265, (yi % 2) == 1);
+
+  // Luminancia: borrosa, con realce de bordes horizontal; con señal compuesta se separa
+  // del color con un filtro simple que deja puntos en los bordes de color.
+  let s1 = 0.9 * sc * (1.0 + 0.3 * gen);
+  let s2 = 2.8 * sc * (1.0 + 0.2 * gen);
   var yb = 0.0; var wb = 0.0; var yw = 0.0; var ww = 0.0;
   let r2 = i32(ceil(s2 * 2.5));
   for (var k = -r2; k <= r2; k++) {
-    let t = rowLoad(x + f32(k), yi).x;
+    let xk = x + f32(k);
+    var t = rowLoad(xk, yi).x;
+    if (comp > 0.0) {
+      let a = compSignal(rowLoad(xk - P * 0.25, yi), xk - P * 0.25, wsc, ph);
+      let b = compSignal(rowLoad(xk + P * 0.25, yi), xk + P * 0.25, wsc, ph);
+      t = mix(t, 0.5 * (a + b), comp);
+    }
     let w1 = exp(-f32(k * k) / (2.0 * s1 * s1));
     let w2 = exp(-f32(k * k) / (2.0 * s2 * s2));
     yb += t * w1; wb += w1;
     yw += t * w2; ww += w2;
   }
   yb /= wb; yw /= ww;
-  var Y = yb + 0.9 * u.h.x * (yb - yw);
+  var Y = yb + 0.9 * u.h.x * (1.0 + 0.3 * gen) * (yb - yw);
+
+  // Estela de las luces hacia la derecha y eco (fantasma) por cinta gastada.
+  var tail = 0.0; var tw = 0.0;
+  for (var k = 1; k <= 8; k++) {
+    let w = exp(-f32(k) / 3.0);
+    tail += rowLoad(x - f32(k) * sc, yi).x * w;
+    tw += w;
+  }
+  Y = mix(Y, max(Y, tail / tw), 0.15 + 0.35 * wear);
+  Y += 0.10 * wear * (rowLoad(x - 7.0 * sc, yi).x - Y);
 
   // Color: muy poco ancho de banda (~40 muestras por línea) y desfasado a la derecha.
-  let sc3 = 5.5 * sc * bleed;
-  let delay = 2.5 * sc * bleed;
+  // Con señal compuesta se demodula la subportadora: el detalle fino de la luminancia
+  // se cuela como arcoíris.
+  let sc3 = 5.5 * sc * bleed * (1.0 + 0.35 * gen);
+  let delay = 2.5 * sc * bleed * (1.0 + 0.4 * gen);
   let rc = i32(ceil(sc3 * 2.5));
-  var iq = vec2f(0.0); var wc = 0.0;
+  var iq = vec2f(0.0); var iqc = vec2f(0.0); var wc = 0.0;
   for (var k = -rc; k <= rc; k++) {
     let w = exp(-f32(k * k) / (2.0 * sc3 * sc3));
-    iq += rowLoad(x - delay + f32(k), yi).yz * w;
+    let xk = x - delay + f32(k);
+    let yiq = rowLoad(xk, yi);
+    iq += yiq.yz * w;
+    if (comp > 0.0) {
+      let s = compSignal(yiq, xk, wsc, ph);
+      iqc += 2.0 * s * vec2f(cos(wsc * xk + ph), sin(wsc * xk + ph)) * w;
+    }
     wc += w;
   }
-  iq = iq / wc * 0.85;
+  iq = mix(iq, iqc, comp) / wc * (0.85 - 0.06 * gen);
 
-  // Ruido de cinta: en franjas horizontales, más marcado en el color.
-  Y += (valueNoise(vec2f(pos.x / (3.0 * sc), yf), seed + 7u) * 0.7 + hashGauss(vec2i(pos.xy), seed + 9u) * 0.4) * 0.022 * noise;
+  // Cinta gastada: zonas donde el color se pierde y el tono se corre.
+  let loss = smoothstep(0.55, 0.9, valueNoise(vec2f(0.3, yf * 0.03), seed + 23u) * 0.5 + 0.5) * wear;
+  iq *= 1.0 - loss * 0.8;
+  let hue = valueNoise(vec2f(0.7, yf * 0.05), seed + 25u) * 0.25 * wear;
+  iq = vec2f(iq.x * cos(hue) - iq.y * sin(hue), iq.x * sin(hue) + iq.y * cos(hue));
+
+  // Ruido de cinta: en franjas horizontales, más marcado en el color y en cada copia.
+  let nAmt = noise * (1.0 + 0.5 * gen);
+  Y += (valueNoise(vec2f(pos.x / (3.0 * sc), yf), seed + 7u) * 0.7 + hashGauss(vec2i(pos.xy), seed + 9u) * 0.4) * 0.022 * nAmt;
   iq += vec2f(valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 11u),
-              valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * noise;
+              valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * nAmt;
   Y += band * hashGauss(vec2i(pos.xy), seed + 15u) * 0.25;
   Y += hs * hashGauss(vec2i(pos.xy), seed + 19u) * 0.15;
 
-  // Pérdidas de señal: trazos blancos cortos.
-  if (hash01(vec2i(1, yi), seed + 17u) < 0.01 * noise) {
+  // Pérdidas de señal: trazos blancos cortos, muchos más en una cinta gastada.
+  if (hash01(vec2i(1, yi), seed + 17u) < 0.006 * noise + 0.05 * wear) {
     let start = hash01(vec2i(2, yi), seed + 17u) * dims.x;
     let len = (15.0 + 60.0 * hash01(vec2i(4, yi), seed + 17u)) * sc;
     let t = (pos.x - start) / len;
@@ -120,6 +202,8 @@ fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   var rgb = vec3f(Y + 0.956 * iq.x + 0.621 * iq.y,
                   Y - 0.272 * iq.x - 0.647 * iq.y,
                   Y - 1.106 * iq.x + 1.703 * iq.y);
-  rgb = clamp(rgb * 0.94 + vec3f(0.03), vec3f(0.0), vec3f(1.0));
+  // Cada copia levanta los negros y baja el contraste.
+  let lift = 0.03 + 0.02 * gen;
+  rgb = clamp(rgb * (0.94 - 0.03 * gen) + vec3f(lift), vec3f(0.0), vec3f(1.0));
   return vec4f(rgb, 1.0);
 }
