@@ -13,7 +13,7 @@ struct U {
   k: vec4f,        // fugas de luz, polvo y rayas, borde de película, brillo del fósforo
   m: vec4f,        // VHS: señal compuesta, cinta gastada, generación, texto en pantalla
   n: vec4f,        // tele de tubo: activa, curvatura, líneas de barrido, máscara de fósforo
-  o: vec4f,        // Super 8: ventanilla del proyector, borde de 8 mm, libre, libre
+  o: vec4f,        // orillas (Super 8 y ferrotipo), borde de 8 mm, placa de metal, libre
 }
 
 @group(0) @binding(0) var<uniform> u: U;

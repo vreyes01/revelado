@@ -62,6 +62,8 @@ export interface EffectDef {
   canBorder?: boolean;
   /** Super 8: el borde es una tira de 8 mm con una perforación por cuadro. */
   super8?: boolean;
+  /** Ferrotipo: el borde es la placa de metal con laca negra. */
+  plate?: boolean;
   /** Foto impresa: puede llevar un margen de papel blanco. */
   printFrame?: boolean;
 }
@@ -100,6 +102,10 @@ const S = {
   scanlines: { key: 'scanlines', label: 'Líneas de barrido', min: 0, max: 1, step: 0.01, format: pct },
   mask: { key: 'mask', label: 'Máscara de fósforo', min: 0, max: 1, step: 0.01, format: pct },
   crtGlow: { key: 'crtGlow', label: 'Brillo del fósforo', min: 0, max: 1, step: 0.01, format: pct },
+  lens: { key: 'softness', label: 'Lente antiguo', min: 0, max: 1, step: 0.01, format: pct },
+  collodion: { key: 'chemistry', label: 'Colodión disparejo', min: 0, max: 1, step: 0.01, format: pct },
+  plateEdge: { key: 'gate', label: 'Orillas de la placa', min: 0, max: 1, step: 0.01, format: pct },
+  rust: { key: 'tone', label: 'Años y óxido', min: 0, max: 1, step: 0.01, format: pct },
   gate: { key: 'gate', label: 'Ventanilla del proyector', min: 0, max: 1, step: 0.01, format: pct },
   generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
 } satisfies Record<string, SliderDef>;
@@ -162,6 +168,13 @@ export const EFFECTS: EffectDef[] = [
     sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.softness, S.vignette, S.halation, S.gate, S.leak, S.dust, S.age],
     defaults: { grain: 0.9, softness: 0.5, vignette: 0.55, halation: 0.6, bloom: 0.5, gate: 0.6, dust: 0.5 },
     hasDate: false, aux: 'film', canBorder: true, super8: true,
+  },
+  {
+    id: 14, name: 'Ferrotipo', family: 'Antigua',
+    description: 'Retrato del siglo XIX en placa de hierro con colodión húmedo: solo ve el azul, así los cielos quedan blancos y la piel oscura; tonos café y plata, lente antiguo borroso en las orillas, capa dispareja y óxido.',
+    sliders: [S.intensity, S.exposure, S.lens, S.vignette, S.collodion, S.plateEdge, S.rust, S.dust],
+    defaults: { softness: 0.6, vignette: 0.7, chemistry: 0.5, gate: 0.5, tone: 0.3, dust: 0.4, border: 1 },
+    hasDate: false, aux: 'film', canBorder: true, plate: true,
   },
   {
     id: 12, name: 'Foto impresa', family: 'Papel',
@@ -249,6 +262,11 @@ export function geometry(fx: EffectDef, W: number, H: number, p?: Params): Geome
   if (fx.printFrame && p && p.border > 0.5) {
     // Margen de papel blanco de las copias antiguas.
     const m = Math.round(0.05 * Math.min(W, H));
+    return { outW: W + 2 * m, outH: H + 2 * m, rect: [m, m, W, H], crop: [0, 0] };
+  }
+  if (fx.plate && p && p.border > 0.5) {
+    // Placa de metal: la imagen queda al centro y alrededor se ve la laca negra.
+    const m = Math.round(0.06 * Math.min(W, H));
     return { outW: W + 2 * m, outH: H + 2 * m, rect: [m, m, W, H], crop: [0, 0] };
   }
   if (fx.super8 && p && p.border > 0.5) {

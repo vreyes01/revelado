@@ -19,6 +19,9 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
     su perforación.
   - **Lomo:** cámara de juguete con viñeta muy marcada, color saturado y fugas de luz.
   - **Plata 400:** blanco y negro pancromático con grano de plata y virado sepia opcional.
+  - **Ferrotipo:** placa de colodión húmedo sobre hierro del siglo XIX: sensible solo al azul (cielos blancos,
+    piel y rojos oscuros), tonos café y plata, lente antiguo borroso en remolino hacia las orillas, capa dispareja
+    con orilla irregular, barniz amarillo y óxido, y borde opcional de placa de metal.
   - **Foto impresa:** copia en papel de los años 70 u 80, desteñida hacia el rojo, con textura de papel y
     margen blanco que amarillea y se gasta en las orillas.
   - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.

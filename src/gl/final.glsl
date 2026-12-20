@@ -17,6 +17,7 @@ const uint FX_LOMO = 10u;
 const uint FX_CRT = 11u;
 const uint FX_PRINT = 12u;
 const uint FX_SUPER8 = 13u;
+const uint FX_TINTYPE = 14u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -345,6 +346,86 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   return clamp(v, vec3(0.0), vec3(1.0));
 }
 
+vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
+  uint seed = uint(u.c.w);
+  vec4 rect = u.imgRect;
+  vec2 aspect = rect.zw / max(rect.z, rect.w);
+  vec2 dv = (uvImg - 0.5) * aspect;
+  float r = length(dv) / length(aspect * 0.5);
+
+  vec3 c = srcAt(srcP) * u.d.w;
+  if (u.f.z > 0.0) {
+    vec2 tp = normalize(vec2(-dv.y, dv.x) + vec2(1e-6));
+    float lpx = 0.006 * max(rect.z, rect.w) * u.f.z * r * r;
+    vec3 acc = vec3(0.0);
+    for (int k = -2; k <= 2; k++) {
+      acc += textureLod(aux2, uvSrc + tp * lpx * float(k) * 0.5 / u.c.xy, 0.0).rgb;
+    }
+    float w = clamp(u.f.z * (0.25 + 0.75 * smoothstep(0.2, 1.0, r)), 0.0, 1.0);
+    c = mix(c, acc / 5.0, w);
+  }
+  float lum = dot(c, vec3(0.06, 0.20, 0.74));
+  float tv = u.f.y * 1.2 * r;
+  lum /= (1.0 + tv * tv) * (1.0 + tv * tv);
+
+  float ch = u.h.w;
+  float ang = hash01(ivec2(2, 8), seed) * 6.2831853;
+  float ca = cos(ang); float sa = sin(ang);
+  vec2 pa = uvImg * aspect;
+  vec2 ru = vec2(ca * pa.x - sa * pa.y, sa * pa.x + ca * pa.y);
+  float flow = valueNoise(ru * vec2(1.5, 18.0), seed + 101u) * 0.6 + valueNoise(pa * 4.0, seed + 103u) * 0.4;
+  lum *= 1.0 + flow * 0.3 * ch;
+
+  float stops = log2(max(lum, 1e-6) / 0.18);
+  float d = 1.0 / (1.0 + exp(-1.45 * (stops - 0.15 - 1.5163 / 1.45)));
+  vec3 shadow = vec3(0.012, 0.009, 0.007);
+  vec3 mid = vec3(0.16, 0.14, 0.105);
+  vec3 high = vec3(0.70, 0.66, 0.56);
+  vec3 col = mix(mix(shadow, mid, smoothstep(0.0, 0.5, d)), high, smoothstep(0.45, 1.0, d));
+
+  float mn = min(rect.z, rect.w);
+  vec2 pl = imgLocal / mn;
+  vec2 half_ = rect.zw / mn * 0.5;
+  float g = u.o.x;
+  float wob = (valueNoise(pl * 5.0, seed + 107u) * 0.012 + valueNoise(pl * 30.0, seed + 109u) * 0.005) * g;
+  float rad = 0.03;
+  vec2 q = abs(pl - half_) - (half_ - (0.008 + 0.03 * g) - rad);
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad + wob;
+  float coat = 1.0 - smoothstep(-0.003 - 1.0 / mn, 0.003 + 1.0 / mn, sd);
+  float rim = exp(-pow((sd + 0.008) / 0.004, 2.0)) * g;
+  col = mix(shadow * 1.5, col + high * rim * 0.12 * (0.4 + ch), coat);
+
+  float age = u.f.w;
+  col *= mix(vec3(1.0), vec3(1.0, 0.9, 0.68), age * 0.8);
+  float edge = min(min(pl.x, 2.0 * half_.x - pl.x), min(pl.y, 2.0 * half_.y - pl.y));
+  float rn = valueNoise(pl * 14.0, seed + 111u) + valueNoise(pl * 60.0, seed + 113u) * 0.25;
+  float rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.1, edge)) * 1.2 - (2.4 - age)) * min(age * 2.0, 1.0);
+  col = mix(col, vec3(0.20, 0.085, 0.03), rust * 0.8);
+
+  vec3 v = linearToSrgb(col);
+  v += vec3(grainField(pf, 0.00035, seed)) * 0.012;
+  if (u.k.y > 0.0) {
+    float dcov = dustCover(pf, seed, u.k.y);
+    v = mix(v, vec3(0.04, 0.035, 0.03), dcov * 0.85);
+  }
+  return clamp(v, vec3(0.0), vec3(1.0));
+}
+
+vec3 plateFrame(vec2 gpx) {
+  vec2 outDims = u.a.zw;
+  vec2 pfo = gpx / max(outDims.x, outDims.y);
+  uint seed = uint(u.c.w);
+  vec3 col = vec3(0.12, 0.10, 0.085);
+  col += vec3(0.035) * (1.0 - smoothstep(0.0, 0.9, length(pfo - vec2(0.2, 0.1))));
+  col += valueNoise(pfo * vec2(6.0, 300.0), seed + 115u) * 0.012 + valueNoise(pfo * 900.0, seed + 117u) * 0.008;
+  float edge = min(min(gpx.x, outDims.x - gpx.x), min(gpx.y, outDims.y - gpx.y)) / max(outDims.x, outDims.y);
+  float age = u.f.w;
+  float rn = valueNoise(pfo * 14.0, seed + 119u) + valueNoise(pfo * 60.0, seed + 121u) * 0.25;
+  float rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.03, edge)) * 1.5 - (2.2 - age)) * min(age * 2.0, 1.0);
+  col = mix(col, vec3(0.42, 0.22, 0.10), rust * 0.85);
+  return clamp(col, vec3(0.0), vec3(1.0));
+}
+
 vec3 beam(float dist, vec3 c) {
   vec3 sigma = mix(vec3(0.22), vec3(0.36), clamp(c, vec3(0.0), vec3(1.0)));
   return c * exp(-0.5 * dist * dist / (sigma * sigma)) / (sigma * 2.5066);
@@ -538,11 +619,13 @@ vec4 finalPass(vec4 pos) {
   if (border && inImg) {
     float rad = 0.4 * max(rect.z, rect.w) / 36.0;
     if (u.o.y > 0.5) rad = 0.25 * max(rect.z, rect.w) / 5.79;
+    if (u.o.z > 0.5) rad = 0.0;
     vec2 q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
     inImg = length(max(q, vec2(0.0))) <= rad;
   }
   if (!inImg) {
     if (fx == FX_PRINT) outc = printPaper(gpx);
+    else if (border && u.o.z > 0.5) outc = plateFrame(gpx);
     else if (border && u.o.y > 0.5) outc = super8Rebate(gpx);
     else outc = border ? filmRebate(gpx) : frameColor(gpx);
   } else {
@@ -554,6 +637,7 @@ vec4 finalPass(vec4 pos) {
     vec3 res;
     if (fx == FX_VHS || fx == FX_CRT) res = vhsPath(uvImg, gpx);
     else if (fx == FX_CCD) res = ccdPath(uvImg);
+    else if (fx == FX_TINTYPE) res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     else res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);
     vec3 o = linearToSrgb(srcAt(srcP));
     outc = mix(o, res, u.d.y);

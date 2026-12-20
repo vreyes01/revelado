@@ -23,6 +23,7 @@ const FX_LOMO: u32 = 10u;
 const FX_CRT: u32 = 11u;
 const FX_PRINT: u32 = 12u;
 const FX_SUPER8: u32 = 13u;
+const FX_TINTYPE: u32 = 14u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -464,6 +465,94 @@ fn crtDisplay(uvImg: vec2f, gpx: vec2f) -> vec3f {
   return linearToSrgb(mix(glass, c, inside));
 }
 
+// Ferrotipo: colodión húmedo sobre hierro con laca negra. La placa solo ve el azul; lo
+// expuesto se ve gris plata y lo que no, la laca café oscuro de abajo.
+fn tintypePath(srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
+  let seed = u32(u.c.w);
+  let rect = u.imgRect;
+  let aspect = rect.zw / max(rect.z, rect.w);
+  let dv = (uvImg - 0.5) * aspect;
+  let r = length(dv) / length(aspect * 0.5);
+
+  var c = srcAt(srcP) * u.d.w;
+  // Lente antiguo de retrato: nítido al centro, borroso y en remolino hacia las orillas.
+  if (u.f.z > 0.0) {
+    let tp = normalize(vec2f(-dv.y, dv.x) + vec2f(1e-6));
+    let lpx = 0.006 * max(rect.z, rect.w) * u.f.z * r * r;
+    var acc = vec3f(0.0);
+    for (var k = -2; k <= 2; k++) {
+      acc += textureSampleLevel(aux2, samp, uvSrc + tp * lpx * f32(k) * 0.5 / u.c.xy, 0.0).rgb;
+    }
+    let w = clamp(u.f.z * (0.25 + 0.75 * smoothstep(0.2, 1.0, r)), 0.0, 1.0);
+    c = mix(c, acc / 5.0, w);
+  }
+  // Sensibilidad al azul y viñeta fuerte.
+  var lum = dot(c, vec3f(0.06, 0.20, 0.74));
+  let tv = u.f.y * 1.2 * r;
+  lum /= (1.0 + tv * tv) * (1.0 + tv * tv);
+
+  // Colodión disparejo: chorreado desde una esquina y zonas más o menos densas.
+  let ch = u.h.w;
+  let ang = hash01(vec2i(2, 8), seed) * 6.2831853;
+  let ca = cos(ang); let sa = sin(ang);
+  let pa = uvImg * aspect;
+  let ru = vec2f(ca * pa.x - sa * pa.y, sa * pa.x + ca * pa.y);
+  let flow = valueNoise(ru * vec2f(1.5, 18.0), seed + 101u) * 0.6 + valueNoise(pa * 4.0, seed + 103u) * 0.4;
+  lum *= 1.0 + flow * 0.3 * ch;
+
+  let stops = log2(max(lum, 1e-6) / 0.18);
+  let d = 1.0 / (1.0 + exp(-1.45 * (stops - 0.15 - 1.5163 / 1.45)));
+  let shadow = vec3f(0.012, 0.009, 0.007);
+  let mid = vec3f(0.16, 0.14, 0.105);
+  let high = vec3f(0.70, 0.66, 0.56);
+  var col = mix(mix(shadow, mid, smoothstep(0.0, 0.5, d)), high, smoothstep(0.45, 1.0, d));
+
+  // Orilla de la capa: termina irregular, con una franja clara donde el revelador se acumuló.
+  let mn = min(rect.z, rect.w);
+  let pl = imgLocal / mn;
+  let half = rect.zw / mn * 0.5;
+  let g = u.o.x;
+  let wob = (valueNoise(pl * 5.0, seed + 107u) * 0.012 + valueNoise(pl * 30.0, seed + 109u) * 0.005) * g;
+  let rad = 0.03;
+  let q = abs(pl - half) - (half - (0.008 + 0.03 * g) - rad);
+  let sd = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - rad + wob;
+  let coat = 1.0 - smoothstep(-0.003 - 1.0 / mn, 0.003 + 1.0 / mn, sd);
+  let rim = exp(-pow((sd + 0.008) / 0.004, 2.0)) * g;
+  col = mix(shadow * 1.5, col + high * rim * 0.12 * (0.4 + ch), coat);
+
+  // Años: el barniz amarillea y aparece óxido, más hacia las orillas.
+  let age = u.f.w;
+  col *= mix(vec3f(1.0), vec3f(1.0, 0.9, 0.68), age * 0.8);
+  let edge = min(min(pl.x, 2.0 * half.x - pl.x), min(pl.y, 2.0 * half.y - pl.y));
+  let rn = valueNoise(pl * 14.0, seed + 111u) + valueNoise(pl * 60.0, seed + 113u) * 0.25;
+  let rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.1, edge)) * 1.2 - (2.4 - age)) * min(age * 2.0, 1.0);
+  col = mix(col, vec3f(0.20, 0.085, 0.03), rust * 0.8);
+
+  var v = linearToSrgb(col);
+  v += vec3f(grainField(pf, 0.00035, seed)) * 0.012;
+  if (u.k.y > 0.0) {
+    let dcov = dustCover(pf, seed, u.k.y);
+    v = mix(v, vec3f(0.04, 0.035, 0.03), dcov * 0.85);
+  }
+  return clamp(v, vec3f(0.0), vec3f(1.0));
+}
+
+// Placa de hierro alrededor de la imagen: laca negra con brillo leve, rayas finas y óxido.
+fn plateFrame(gpx: vec2f) -> vec3f {
+  let outDims = u.a.zw;
+  let pfo = gpx / max(outDims.x, outDims.y);
+  let seed = u32(u.c.w);
+  var col = vec3f(0.12, 0.10, 0.085);
+  col += vec3f(0.035) * (1.0 - smoothstep(0.0, 0.9, length(pfo - vec2f(0.2, 0.1))));
+  col += valueNoise(pfo * vec2f(6.0, 300.0), seed + 115u) * 0.012 + valueNoise(pfo * 900.0, seed + 117u) * 0.008;
+  let edge = min(min(gpx.x, outDims.x - gpx.x), min(gpx.y, outDims.y - gpx.y)) / max(outDims.x, outDims.y);
+  let age = u.f.w;
+  let rn = valueNoise(pfo * 14.0, seed + 119u) + valueNoise(pfo * 60.0, seed + 121u) * 0.25;
+  let rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.03, edge)) * 1.5 - (2.2 - age)) * min(age * 2.0, 1.0);
+  col = mix(col, vec3f(0.42, 0.22, 0.10), rust * 0.85);
+  return clamp(col, vec3f(0.0), vec3f(1.0));
+}
+
 // VHS: amplía el cuadro de video y agrega la estructura de líneas.
 fn vhsPath(uvImg: vec2f, gpx: vec2f) -> vec3f {
   if (u.n.x > 0.5) {
@@ -622,6 +711,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     // Esquinas levemente redondeadas de la ventanilla de la cámara.
     var rad = 0.4 * max(rect.z, rect.w) / 36.0;
     if (u.o.y > 0.5) { rad = 0.25 * max(rect.z, rect.w) / 5.79; }
+    if (u.o.z > 0.5) { rad = 0.0; }
     let q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
     inImg = length(max(q, vec2f(0.0))) <= rad;
   }
@@ -629,7 +719,9 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (fx == FX_PRINT) {
       outc = printPaper(gpx);
     } else {
-      if (border && u.o.y > 0.5) {
+      if (border && u.o.z > 0.5) {
+        outc = plateFrame(gpx);
+      } else if (border && u.o.y > 0.5) {
         outc = super8Rebate(gpx);
       } else {
         outc = select(frameColor(gpx), filmRebate(gpx), border);
@@ -646,6 +738,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       res = vhsPath(uvImg, gpx);
     } else if (fx == FX_CCD) {
       res = ccdPath(uvImg);
+    } else if (fx == FX_TINTYPE) {
+      res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     } else {
       res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);
     }

@@ -153,7 +153,7 @@ function buildControls() {
   showDate.checked = p.showDate > 0.5;
   borderRow.hidden = !current.canBorder && !current.printFrame;
   borderBox.checked = p.border > 0.5;
-  borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : current.super8 ? 'Borde de película Super 8' : 'Borde de película de 35 mm';
+  borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : current.super8 ? 'Borde de película Super 8' : current.plate ? 'Placa de metal' : 'Borde de película de 35 mm';
   vhsRow.hidden = current.aux !== 'vhs';
   // La tele de tubo no tiene texto de cinta ni opción de verse en otra tele.
   osdSel.hidden = current.id !== 3;
