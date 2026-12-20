@@ -32,6 +32,7 @@ export interface Params {
   scanlines: number;    // tele de tubo: líneas del barrido
   mask: number;         // tele de tubo: franjas de fósforo de colores
   crtGlow: number;      // tele de tubo: brillo del fósforo
+  gate: number;         // Super 8: orillas de la ventanilla del proyector y un pelo
 }
 
 export type ParamKey = keyof Params;
@@ -59,6 +60,8 @@ export interface EffectDef {
   instantFrame?: boolean;
   /** Película de 35 mm: puede llevar el borde con perforaciones. */
   canBorder?: boolean;
+  /** Super 8: el borde es una tira de 8 mm con una perforación por cuadro. */
+  super8?: boolean;
   /** Foto impresa: puede llevar un margen de papel blanco. */
   printFrame?: boolean;
 }
@@ -97,6 +100,7 @@ const S = {
   scanlines: { key: 'scanlines', label: 'Líneas de barrido', min: 0, max: 1, step: 0.01, format: pct },
   mask: { key: 'mask', label: 'Máscara de fósforo', min: 0, max: 1, step: 0.01, format: pct },
   crtGlow: { key: 'crtGlow', label: 'Brillo del fósforo', min: 0, max: 1, step: 0.01, format: pct },
+  gate: { key: 'gate', label: 'Ventanilla del proyector', min: 0, max: 1, step: 0.01, format: pct },
   generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
 } satisfies Record<string, SliderDef>;
 
@@ -108,7 +112,7 @@ export const BASE: Params = {
   vignette: 0.4, softness: 0, tone: 0, flash: 0, bleed: 1, tracking: 0.4, noise: 1, sharpen: 1,
   quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
   composite: 0, wear: 0, generation: 1, osd: 1, ratio43: 0,
-  crt: 0, curvature: 0.5, scanlines: 0.7, mask: 0.6, crtGlow: 0.5,
+  crt: 0, curvature: 0.5, scanlines: 0.7, mask: 0.6, crtGlow: 0.5, gate: 0,
 };
 
 /** Ajustes de película comunes: fugas de luz, polvo y años. */
@@ -151,6 +155,13 @@ export const EFFECTS: EffectDef[] = [
     description: 'Diapositiva revelada como negativo: contraste fuerte, amarillos y verdes intensos, sombras azules.',
     sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.halation, S.vignette, ...FILM_EXTRAS],
     defaults: { grain: 1, halation: 0.8, vignette: 0.6 }, hasDate: false, aux: 'film', canBorder: true,
+  },
+  {
+    id: 13, name: 'Super 8', family: 'Película',
+    description: 'Película casera de 8 mm proyectada: color intenso y cálido, negros profundos, grano grueso, lente blando, imagen que baila un poco y orillas oscuras de la ventanilla del proyector.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.grain, S.softness, S.vignette, S.halation, S.gate, S.leak, S.dust, S.age],
+    defaults: { grain: 0.9, softness: 0.5, vignette: 0.55, halation: 0.6, bloom: 0.5, gate: 0.6, dust: 0.5 },
+    hasDate: false, aux: 'film', canBorder: true, super8: true,
   },
   {
     id: 12, name: 'Foto impresa', family: 'Papel',
@@ -239,6 +250,16 @@ export function geometry(fx: EffectDef, W: number, H: number, p?: Params): Geome
     // Margen de papel blanco de las copias antiguas.
     const m = Math.round(0.05 * Math.min(W, H));
     return { outW: W + 2 * m, outH: H + 2 * m, rect: [m, m, W, H], crop: [0, 0] };
+  }
+  if (fx.super8 && p && p.border > 0.5) {
+    // Super 8: cuadro de 5,79 x 4,01 mm en película de 8 mm. Las perforaciones van en un
+    // solo lado (1,6 mm de borde) y entre cuadros hay una línea fina.
+    const s = Math.max(W, H) / 5.79;
+    const perfSide = Math.round(1.6 * s);
+    const other = Math.round(0.586 * s);
+    const along = Math.round(0.9 * s);
+    if (W >= H) return { outW: W + perfSide + other, outH: H + 2 * along, rect: [perfSide, along, W, H], crop: [0, 0] };
+    return { outW: W + 2 * along, outH: H + perfSide + other, rect: [along, perfSide, W, H], crop: [0, 0] };
   }
   if (fx.canBorder && p && p.border > 0.5) {
     // Película de 35 mm: cuadro de 36 x 24 mm en una tira de 35 mm de ancho.

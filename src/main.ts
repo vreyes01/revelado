@@ -9,6 +9,7 @@ const status = $('status');
 const canvas = $<HTMLCanvasElement>('view');
 const drop = $('drop');
 const hint = $('hint');
+const imgbar = $('imgbar');
 const exportBtn = $<HTMLButtonElement>('export');
 const info = $('info');
 const progress = $('progress');
@@ -152,7 +153,7 @@ function buildControls() {
   showDate.checked = p.showDate > 0.5;
   borderRow.hidden = !current.canBorder && !current.printFrame;
   borderBox.checked = p.border > 0.5;
-  borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : 'Borde de película de 35 mm';
+  borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : current.super8 ? 'Borde de película Super 8' : 'Borde de película de 35 mm';
   vhsRow.hidden = current.aux !== 'vhs';
   // La tele de tubo no tiene texto de cinta ni opción de verse en otra tele.
   osdSel.hidden = current.id !== 3;
@@ -312,11 +313,15 @@ async function loadFile(file: File) {
   fullBitmap = bmp;
   fileName = file.name.replace(/\.[^.]+$/, '') || 'foto';
   loupe = null;
+  if (loupeTex) engine.freeSource(loupeTex);
+  loupeTex = null;
   canvas.classList.remove('loupe');
   await engine.setImage(bmp);
   drop.hidden = true;
   canvas.hidden = false;
   hint.hidden = false;
+  imgbar.hidden = false;
+  hint.textContent = 'Haz clic en la foto para verla al 100 %';
   exportBtn.disabled = false;
   await buildPreview();
   await buildThumbs();
@@ -324,6 +329,34 @@ async function loadFile(file: File) {
   info.textContent = `${bmp.width} × ${bmp.height} px (${mp.toFixed(1)} MP)`;
   if (engine.software) setStatus('Listo, pero el navegador dibuja sin la tarjeta gráfica y va lento. Activa la aceleración por hardware en su configuración.', 'warn');
   else setStatus('Listo. Elige un efecto, ajusta y exporta.');
+}
+
+/** Quita la foto actual y vuelve a la pantalla de inicio, sin recargar el sitio. */
+function clearImage() {
+  if (!engine || busy || !fullBitmap) return;
+  loupe = null;
+  canvas.classList.remove('loupe');
+  for (const t of [previewTex, draftTex, thumbTex, loupeTex]) if (t) engine.freeSource(t);
+  previewTex = draftTex = thumbTex = loupeTex = null;
+  engine.clearImage();
+  fullBitmap.close();
+  fullBitmap = null;
+  canvas.hidden = true;
+  hint.hidden = true;
+  imgbar.hidden = true;
+  drop.hidden = false;
+  exportBtn.disabled = true;
+  info.textContent = '';
+  for (const fx of EFFECTS) {
+    const c = thumbCanvas[fx.id];
+    c.hidden = true;
+    if (!c.nextElementSibling) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      c.after(empty);
+    }
+  }
+  setStatus('Foto quitada. Elige otra cuando quieras.');
 }
 
 function closeLoupe() {
@@ -443,10 +476,16 @@ async function init() {
     setStatus(`Tarjeta gráfica lista con WebGPU (texturas de hasta ${engine.maxDim} px). Elige una foto.`);
   }
 
-  $<HTMLInputElement>('file').addEventListener('change', (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) loadFile(f);
-  });
+  // Se vacía el valor después de leerlo, para poder volver a elegir el mismo archivo.
+  for (const id of ['file', 'file2']) {
+    $<HTMLInputElement>(id).addEventListener('change', (e) => {
+      const input = e.target as HTMLInputElement;
+      const f = input.files?.[0];
+      input.value = '';
+      if (f) loadFile(f);
+    });
+  }
+  $('clearImg').addEventListener('click', clearImage);
   const stage = $('stage');
   stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('over'); });
   stage.addEventListener('dragleave', () => stage.classList.remove('over'));

@@ -36,7 +36,7 @@ precision highp sampler2D;
 out vec4 fragOut;
 `;
 
-const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k', 'm', 'n'];
+const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k', 'm', 'n', 'o'];
 
 export class GLEngine extends BaseEngine {
   readonly kind = 'webgl2' as const;
@@ -197,6 +197,13 @@ export class GLEngine extends BaseEngine {
     if (!m) { m = new Map(); this.locs.set(prog, m); }
     if (!m.has(name)) m.set(name, this.gl.getUniformLocation(prog, name));
     return m.get(name) ?? null;
+  }
+
+  clearImage(): void {
+    this.full = null;
+    this.cacheKey = '';
+    for (const t of Object.values(this.tex)) this.free(t);
+    this.tex = {};
   }
 
   async setImage(full: ImageBitmap): Promise<void> {

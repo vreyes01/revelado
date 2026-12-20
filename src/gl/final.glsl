@@ -16,6 +16,7 @@ const uint FX_CRUZADO = 9u;
 const uint FX_LOMO = 10u;
 const uint FX_CRT = 11u;
 const uint FX_PRINT = 12u;
+const uint FX_SUPER8 = 13u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -84,6 +85,12 @@ Emul emulsion(uint fx) {
     e.lift = vec3(0.010, 0.012, 0.040); e.top = vec3(0.99, 0.99, 0.80);
     e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
     e.halTint = vec3(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_SUPER8) {
+    e.k = vec3(1.22, 1.20, 1.15); e.shift = vec3(0.02, 0.0, -0.02);
+    e.lift = vec3(0.004, 0.004, 0.006); e.top = vec3(0.975, 0.965, 0.94);
+    e.sat = 1.18; e.grainCell = 0.0011; e.grainAmt = 1.35;
+    e.halTint = vec3(1.0, 0.35, 0.1); e.halGain = 1.3;
+    e.shadowTint = vec3(0.97, 0.98, 1.05); e.highTint = vec3(1.05, 1.0, 0.9); e.vig = 1.3; e.dustDark = 1.0;
   } else if (fx == FX_PRINT) {
     e.k = vec3(0.86, 0.85, 0.82); e.shift = vec3(0.04, 0.0, -0.06);
     e.lift = vec3(0.030, 0.026, 0.022); e.top = vec3(0.94, 0.92, 0.85);
@@ -198,6 +205,37 @@ float dustCover(vec2 pf, uint seed, float amount) {
   return clamp(cov, 0.0, 1.0);
 }
 
+float super8Gate(vec2 imgLocal, uint seed) {
+  float g = u.o.x;
+  vec4 rect = u.imgRect;
+  float mn = min(rect.z, rect.w);
+  vec2 pl = imgLocal / mn;
+  vec2 half_ = rect.zw / mn * 0.5;
+  float px = 1.0 / mn;
+  float rad = 0.05 + 0.06 * g;
+  float inset = 0.004 + 0.02 * g;
+  float wob = (valueNoise(pl * 7.0, seed + 83u) * 0.0025 + valueNoise(pl * 60.0, seed + 85u) * 0.0007) * g;
+  vec2 q = abs(pl - half_) - (half_ - inset - rad);
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad + wob;
+  float soft = 0.004 + 0.012 * g + px;
+  float m = 1.0 - smoothstep(-soft, soft * 0.3, sd);
+
+  float hx = pl.x;
+  if ((seed & 1u) == 1u) hx = 2.0 * half_.x - pl.x;
+  float y0 = half_.y * (0.4 + 0.8 * hash01(ivec2(5, 9), seed));
+  float len = half_.y * 0.7;
+  float ty = (pl.y - y0) / len;
+  float ph = hash01(ivec2(9, 5), seed) * 6.2831853;
+  float fx0 = inset + 0.01 + 0.012 * sin(5.0 * ty + ph) + 0.05 * ty * ty;
+  float dfx = (0.06 * cos(5.0 * ty + ph) + 0.1 * ty) / len;
+  float d = abs(hx - fx0) / sqrt(1.0 + dfx * dfx);
+  float along = smoothstep(-0.05, 0.05, ty) * (1.0 - smoothstep(0.9, 1.0, ty));
+  float w = 0.0007 + px * 0.5;
+  float hair = (1.0 - smoothstep(w - px, w + px, d)) * along * smoothstep(0.15, 0.45, g);
+  m *= 1.0 - 0.85 * hair;
+  return m;
+}
+
 vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   Emul e = emulsion(fx);
   uint seed = uint(u.c.w);
@@ -220,11 +258,13 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   float t = u.e.x;
   vec3 wb = vec3(1.0 + 0.12 * t, 1.0, 1.0 - 0.12 * t);
   c *= wb / luma(wb);
+  if (fx == FX_SUPER8) c *= 1.0 + 0.07 * valueNoise(uvImg * 1.3, seed + 81u);
 
   if (u.f.z > 0.0) {
     vec3 soft = textureLod(aux2, uvSrc, 0.0).rgb * wb / luma(wb);
     float w = u.f.z * 0.55;
     if (fx == FX_DESECHABLE || fx == FX_LOMO) w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r);
+    if (fx == FX_SUPER8) w = u.f.z * (0.45 + 0.45 * smoothstep(0.3, 1.0, r));
     c = mix(c, soft, clamp(w, 0.0, 1.0));
   }
 
@@ -295,6 +335,7 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
     float dcov = dustCover(pf, seed, u.k.y);
     v = mix(v, e.dustDark > 0.5 ? vec3(0.06) : vec3(0.93), dcov * 0.9);
   }
+  if (fx == FX_SUPER8 && u.o.x > 0.0) v *= super8Gate(imgLocal, seed);
   if (fx == FX_PRINT) {
     float fib = valueNoise(pf * vec2(900.0, 260.0), seed + 61u) * 0.6 + valueNoise(pf * 2400.0, seed + 63u) * 0.4;
     float sheen = valueNoise(uvImg * 3.0, seed + 67u);
@@ -417,6 +458,34 @@ vec3 printPaper(vec2 gpx) {
   return clamp(paper, vec3(0.0), vec3(1.0));
 }
 
+vec3 super8Rebate(vec2 gpx) {
+  vec4 r = u.imgRect;
+  float s = max(r.z, r.w) / 5.79;
+  bool landscape = r.z >= r.w;
+  float along = gpx.y / s;
+  float across = gpx.x / s;
+  float imgStart = r.y / s;
+  float imgLen = r.w / s;
+  vec2 acrossImg = vec2(r.x, r.x + r.z) / s;
+  if (!landscape) {
+    along = gpx.x / s; across = gpx.y / s;
+    imgStart = r.x / s; imgLen = r.z / s;
+    acrossImg = vec2(r.y, r.y + r.w) / s;
+  }
+  uint seed = uint(u.c.w);
+  float aa = 1.0 / s;
+  vec3 col = vec3(0.022, 0.019, 0.017) + valueNoise(vec2(along, across) * 3.0, seed + 93u) * 0.006;
+  float inAcross = smoothstep(acrossImg.x - aa, acrossImg.x + aa, across) * (1.0 - smoothstep(acrossImg.y - aa, acrossImg.y + aa, across));
+  float beyond = max(1.0 - smoothstep(imgStart - 0.224 - aa, imgStart - 0.224 + aa, along),
+                     smoothstep(imgStart + imgLen + 0.224 - aa, imgStart + imgLen + 0.224 + aa, along));
+  col = mix(col, vec3(0.05, 0.038, 0.028), inAcross * beyond);
+  float pa = min(abs(along - (imgStart - 0.112)), abs(along - (imgStart + imgLen + 0.112)));
+  vec2 q = vec2(abs(across - 0.965), pa) - vec2(0.455 - 0.12, 0.57 - 0.12);
+  float dh = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.12;
+  col = mix(col, vec3(0.93, 0.90, 0.82), 1.0 - smoothstep(-aa, aa, dh));
+  return col;
+}
+
 vec3 filmRebate(vec2 gpx) {
   vec4 r = u.imgRect;
   vec2 outDims = u.a.zw;
@@ -468,11 +537,13 @@ vec4 finalPass(vec4 pos) {
   bool border = u.k.z > 0.5;
   if (border && inImg) {
     float rad = 0.4 * max(rect.z, rect.w) / 36.0;
+    if (u.o.y > 0.5) rad = 0.25 * max(rect.z, rect.w) / 5.79;
     vec2 q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
     inImg = length(max(q, vec2(0.0))) <= rad;
   }
   if (!inImg) {
     if (fx == FX_PRINT) outc = printPaper(gpx);
+    else if (border && u.o.y > 0.5) outc = super8Rebate(gpx);
     else outc = border ? filmRebate(gpx) : frameColor(gpx);
   } else {
     vec2 imgLocal = gpx - rect.xy;

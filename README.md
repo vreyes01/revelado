@@ -14,6 +14,9 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
   - **Cine 500T:** negativo de cine para tungsteno, sombras azul verdosas y halación roja intensa.
   - **Diapositiva 100:** positivo de alto contraste, negros profundos y color saturado.
   - **Revelado cruzado:** contraste fuerte, amarillos y verdes intensos, sombras azules.
+  - **Super 8:** película casera de 8 mm proyectada: color intenso, negros profundos, grano grueso, lente
+    blando, luz despareja, orillas de la ventanilla del proyector con un pelo, y borde opcional de 8 mm con
+    su perforación.
   - **Lomo:** cámara de juguete con viñeta muy marcada, color saturado y fugas de luz.
   - **Plata 400:** blanco y negro pancromático con grano de plata y virado sepia opcional.
   - **Foto impresa:** copia en papel de los años 70 u 80, desteñida hacia el rojo, con textura de papel y

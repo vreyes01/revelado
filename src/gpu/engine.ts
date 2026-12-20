@@ -149,6 +149,13 @@ export class Engine extends BaseEngine {
     this.device.lost.then((l) => cb(`se perdió la tarjeta gráfica (${l.message})`));
   }
 
+  clearImage(): void {
+    this.full = null;
+    this.cacheKey = '';
+    for (const t of Object.values(this.tex)) t.destroy();
+    this.tex = {};
+  }
+
   async setImage(full: ImageBitmap): Promise<void> {
     this.full = full;
     this.cacheKey = '';

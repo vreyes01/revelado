@@ -28,7 +28,7 @@ export const HAL_SIGMA = 0.0045;  // en fracción del lado largo
 export const BLOOM_SIGMA = 0.025;
 export const SOFT_SIGMA = 0.0025;
 export const TILE = 2048;
-export const U_BYTES = 208;      // tamaño del bloque de parámetros (13 vec4)
+export const U_BYTES = 224;      // tamaño del bloque de parámetros (14 vec4)
 export const MARGIN = 64;         // vecindad para la aberración cromática al exportar por mosaicos
 
 export function fit(w: number, h: number, long: number): [number, number] {
@@ -83,7 +83,7 @@ export abstract class BaseEngine {
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
-  /** Parámetros del shader para una vista (13 vec4, mismo orden que uniforms.wgsl). */
+  /** Parámetros del shader para una vista (14 vec4, mismo orden que uniforms.wgsl). */
   protected uniforms(fx: EffectDef, p: Params, x: Extra, v: View): Float32Array<ArrayBuffer> {
     const [W, H] = this.fullSize;
     const g = geometry(fx, W, H, p);
@@ -104,6 +104,7 @@ export abstract class BaseEngine {
       p.leak, p.dust, border, p.crtGlow,
       p.composite, p.wear, p.generation, p.osd,
       fx.id === 11 ? 1 : p.crt, p.curvature, p.scanlines, p.mask,
+      p.gate, fx.super8 ? 1 : 0, 0, 0,
     ]);
   }
 
@@ -123,6 +124,8 @@ export abstract class BaseEngine {
   }
 
   abstract setImage(full: ImageBitmap): Promise<void>;
+  /** Suelta la imagen y sus mapas para liberar memoria de la tarjeta. */
+  abstract clearImage(): void;
   abstract makeSource(bitmap: ImageBitmap): Source;
   abstract freeSource(src: Source): void;
   /** Prepara un canvas para mostrar resultados. Devuelve null si no se pudo. */

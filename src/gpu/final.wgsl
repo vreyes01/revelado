@@ -22,6 +22,7 @@ const FX_CRUZADO: u32 = 9u;
 const FX_LOMO: u32 = 10u;
 const FX_CRT: u32 = 11u;
 const FX_PRINT: u32 = 12u;
+const FX_SUPER8: u32 = 13u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -99,6 +100,14 @@ fn emulsion(fx: u32) -> Emul {
     e.lift = vec3f(0.010, 0.012, 0.040); e.top = vec3f(0.99, 0.99, 0.80);
     e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
     e.halTint = vec3f(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_SUPER8) {
+    // Super 8: película reversible de cine casero. Color intenso y cálido, negros profundos;
+    // el cuadro es tan chico que el grano se ve grueso.
+    e.k = vec3f(1.22, 1.20, 1.15); e.shift = vec3f(0.02, 0.0, -0.02);
+    e.lift = vec3f(0.004, 0.004, 0.006); e.top = vec3f(0.975, 0.965, 0.94);
+    e.sat = 1.18; e.grainCell = 0.0011; e.grainAmt = 1.35;
+    e.halTint = vec3f(1.0, 0.35, 0.1); e.halGain = 1.3;
+    e.shadowTint = vec3f(0.97, 0.98, 1.05); e.highTint = vec3f(1.05, 1.0, 0.9); e.vig = 1.3; e.dustDark = 1.0;
   } else if (fx == FX_PRINT) {
     // Foto impresa: copia en papel brillante de laboratorio, algo plana y de blancos cálidos.
     e.k = vec3f(0.86, 0.85, 0.82); e.shift = vec3f(0.04, 0.0, -0.06);
@@ -223,6 +232,40 @@ fn dustCover(pf: vec2f, seed: u32, amount: f32) -> f32 {
 }
 
 // Película (color o blanco y negro), instantánea, desechable y lomo.
+// Ventanilla del proyector de Super 8: orillas oscuras e irregulares, esquinas redondas
+// y un pelo atrapado en la ventanilla que se proyecta como una línea oscura.
+fn super8Gate(imgLocal: vec2f, seed: u32) -> f32 {
+  let g = u.o.x;
+  let rect = u.imgRect;
+  let mn = min(rect.z, rect.w);
+  let pl = imgLocal / mn;
+  let half = rect.zw / mn * 0.5;
+  let px = 1.0 / mn;
+  let rad = 0.05 + 0.06 * g;
+  let inset = 0.004 + 0.02 * g;
+  let wob = (valueNoise(pl * 7.0, seed + 83u) * 0.0025 + valueNoise(pl * 60.0, seed + 85u) * 0.0007) * g;
+  let q = abs(pl - half) - (half - inset - rad);
+  let sd = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - rad + wob;
+  let soft = 0.004 + 0.012 * g + px;
+  var m = 1.0 - smoothstep(-soft, soft * 0.3, sd);
+
+  // El pelo: entra desde una orilla y se curva hacia adentro.
+  var hx = pl.x;
+  if ((seed & 1u) == 1u) { hx = 2.0 * half.x - pl.x; }
+  let y0 = half.y * (0.4 + 0.8 * hash01(vec2i(5, 9), seed));
+  let len = half.y * 0.7;
+  let ty = (pl.y - y0) / len;
+  let ph = hash01(vec2i(9, 5), seed) * 6.2831853;
+  let fx0 = inset + 0.01 + 0.012 * sin(5.0 * ty + ph) + 0.05 * ty * ty;
+  let dfx = (0.06 * cos(5.0 * ty + ph) + 0.1 * ty) / len;
+  let d = abs(hx - fx0) / sqrt(1.0 + dfx * dfx);
+  let along = smoothstep(-0.05, 0.05, ty) * (1.0 - smoothstep(0.9, 1.0, ty));
+  let w = 0.0007 + px * 0.5;
+  let hair = (1.0 - smoothstep(w - px, w + px, d)) * along * smoothstep(0.15, 0.45, g);
+  m *= 1.0 - 0.85 * hair;
+  return m;
+}
+
 fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
   let e = emulsion(fx);
   let seed = u32(u.c.w);
@@ -247,12 +290,17 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
   let t = u.e.x;
   let wb = vec3f(1.0 + 0.12 * t, 1.0, 1.0 - 0.12 * t);
   c *= wb / luma(wb);
+  if (fx == FX_SUPER8) {
+    // Luz despareja de la lámpara del proyector.
+    c *= 1.0 + 0.07 * valueNoise(uvImg * 1.3, seed + 81u);
+  }
 
   // Lente blando: hacia las esquinas en la desechable, parejo en la instantánea.
   if (u.f.z > 0.0) {
     let soft = textureSampleLevel(aux2, samp, uvSrc, 0.0).rgb * wb / luma(wb);
     var w = u.f.z * 0.55;
     if (fx == FX_DESECHABLE || fx == FX_LOMO) { w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r); }
+    if (fx == FX_SUPER8) { w = u.f.z * (0.45 + 0.45 * smoothstep(0.3, 1.0, r)); }
     c = mix(c, soft, clamp(w, 0.0, 1.0));
   }
 
@@ -338,6 +386,9 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
   if (u.k.y > 0.0) {
     let dcov = dustCover(pf, seed, u.k.y);
     v = mix(v, select(vec3f(0.93), vec3f(0.06), e.dustDark > 0.5), dcov * 0.9);
+  }
+  if (fx == FX_SUPER8 && u.o.x > 0.0) {
+    v *= super8Gate(imgLocal, seed);
   }
   if (fx == FX_PRINT) {
     // Textura del papel: fibras finas y un brillo apenas disparejo de la capa satinada.
@@ -479,6 +530,38 @@ fn printPaper(gpx: vec2f) -> vec3f {
   return clamp(paper, vec3f(0.0), vec3f(1.0));
 }
 
+// Borde de película Super 8: base negra (película reversible), una perforación por cuadro
+// en un solo lado y el borde de los cuadros vecinos.
+fn super8Rebate(gpx: vec2f) -> vec3f {
+  let r = u.imgRect;
+  let s = max(r.z, r.w) / 5.79;               // píxeles por milímetro
+  let landscape = r.z >= r.w;
+  var along = gpx.y / s;
+  var across = gpx.x / s;
+  var imgStart = r.y / s;
+  var imgLen = r.w / s;
+  var acrossImg = vec2f(r.x, r.x + r.z) / s;
+  if (!landscape) {
+    along = gpx.x / s; across = gpx.y / s;
+    imgStart = r.x / s; imgLen = r.z / s;
+    acrossImg = vec2f(r.y, r.y + r.w) / s;
+  }
+  let seed = u32(u.c.w);
+  let aa = 1.0 / s;
+  var col = vec3f(0.022, 0.019, 0.017) + valueNoise(vec2f(along, across) * 3.0, seed + 93u) * 0.006;
+  // Cuadros vecinos: más allá de la línea entre cuadros asoma su imagen, muy oscura.
+  let inAcross = smoothstep(acrossImg.x - aa, acrossImg.x + aa, across) * (1.0 - smoothstep(acrossImg.y - aa, acrossImg.y + aa, across));
+  let beyond = max(1.0 - smoothstep(imgStart - 0.224 - aa, imgStart - 0.224 + aa, along),
+                   smoothstep(imgStart + imgLen + 0.224 - aa, imgStart + imgLen + 0.224 + aa, along));
+  col = mix(col, vec3f(0.05, 0.038, 0.028), inAcross * beyond);
+  // Perforaciones en las líneas entre cuadros, a 0,51 mm de la orilla.
+  let pa = min(abs(along - (imgStart - 0.112)), abs(along - (imgStart + imgLen + 0.112)));
+  let q = vec2f(abs(across - 0.965), pa) - vec2f(0.455 - 0.12, 0.57 - 0.12);
+  let dh = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - 0.12;
+  col = mix(col, vec3f(0.93, 0.90, 0.82), 1.0 - smoothstep(-aa, aa, dh));
+  return col;
+}
+
 // Borde de película de 35 mm: base oscura, perforaciones y números de cuadro en el margen.
 fn filmRebate(gpx: vec2f) -> vec3f {
   let r = u.imgRect;
@@ -537,7 +620,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let border = u.k.z > 0.5;
   if (border && inImg) {
     // Esquinas levemente redondeadas de la ventanilla de la cámara.
-    let rad = 0.4 * max(rect.z, rect.w) / 36.0;
+    var rad = 0.4 * max(rect.z, rect.w) / 36.0;
+    if (u.o.y > 0.5) { rad = 0.25 * max(rect.z, rect.w) / 5.79; }
     let q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
     inImg = length(max(q, vec2f(0.0))) <= rad;
   }
@@ -545,7 +629,11 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (fx == FX_PRINT) {
       outc = printPaper(gpx);
     } else {
-      outc = select(frameColor(gpx), filmRebate(gpx), border);
+      if (border && u.o.y > 0.5) {
+        outc = super8Rebate(gpx);
+      } else {
+        outc = select(frameColor(gpx), filmRebate(gpx), border);
+      }
     }
   } else {
     let imgLocal = gpx - rect.xy;
