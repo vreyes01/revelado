@@ -25,6 +25,7 @@ const FX_PRINT: u32 = 12u;
 const FX_SUPER8: u32 = 13u;
 const FX_TINTYPE: u32 = 14u;
 const FX_HALFTONE: u32 = 15u;
+const FX_RISO: u32 = 16u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -606,6 +607,95 @@ fn halftonePath(srcP: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
   return clamp(linearToSrgb(col), vec3f(0.0), vec3f(1.0));
 }
 
+// Risografía: tintas planas semitransparentes (en luz lineal) de cada combinación.
+fn risoInk(pal: u32, i: i32) -> vec3f {
+  let pink = vec3f(1.0, 0.064, 0.26);
+  let blue = vec3f(0.0, 0.19, 0.52);
+  let red = vec3f(0.79, 0.027, 0.027);
+  let teal = vec3f(0.0, 0.26, 0.26);
+  let yellow = vec3f(1.0, 0.69, 0.0);
+  let black = vec3f(0.02, 0.02, 0.025);
+  if (pal == 1u) { return select(teal, red, i == 0); }
+  if (pal == 2u) { return select(blue, yellow, i == 0); }
+  if (pal == 3u) { return select(select(blue, yellow, i == 1), pink, i == 0); }
+  if (pal == 4u) { return select(red, black, i == 0); }
+  return select(blue, pink, i == 0);
+}
+
+fn inv3(m0: vec3f, m1: vec3f, m2: vec3f, b: vec3f) -> vec3f {
+  let r0 = cross(m1, m2);
+  let r1 = cross(m2, m0);
+  let r2 = cross(m0, m1);
+  let det = dot(m0, r0);
+  return vec3f(dot(r0, b), dot(r1, b), dot(r2, b)) / det;
+}
+
+// Cuánta tinta de cada color reproduce mejor el color pedido (tonos en escala perceptual).
+fn risoSeparate(t: vec3f, pal: u32, n: i32) -> vec3f {
+  let gt = pow(t, vec3f(1.0 / 2.2));
+  var a = vec3f(0.3);
+  for (var it = 0; it < 6; it++) {
+    var f0 = vec3f(1.0) - a.x * (vec3f(1.0) - risoInk(pal, 0));
+    var f1 = vec3f(1.0) - a.y * (vec3f(1.0) - risoInk(pal, 1));
+    var f2 = vec3f(1.0);
+    if (n > 2) { f2 = vec3f(1.0) - a.z * (vec3f(1.0) - risoInk(pal, 2)); }
+    let r = max(f0 * f1 * f2, vec3f(1e-4));
+    let g = pow(r, vec3f(1.0 / 2.2));
+    let dg = g / (2.2 * r);
+    let j0 = -r * (vec3f(1.0) - risoInk(pal, 0)) / max(f0, vec3f(1e-3)) * dg;
+    let j1 = -r * (vec3f(1.0) - risoInk(pal, 1)) / max(f1, vec3f(1e-3)) * dg;
+    var j2 = vec3f(0.0);
+    if (n > 2) { j2 = -r * (vec3f(1.0) - risoInk(pal, 2)) / max(f2, vec3f(1e-3)) * dg; }
+    let e = gt - g;
+    let lam = 1e-3;
+    let m0 = vec3f(dot(j0, j0) + lam, dot(j1, j0), dot(j2, j0));
+    let m1 = vec3f(dot(j0, j1), dot(j1, j1) + lam, dot(j2, j1));
+    let m2 = vec3f(dot(j0, j2), dot(j1, j2), dot(j2, j2) + lam);
+    let d = inv3(m0, m1, m2, vec3f(dot(j0, e), dot(j1, e), dot(j2, e)));
+    a = clamp(a + d, vec3f(0.0), vec3f(1.0));
+  }
+  return a;
+}
+
+fn risoPath(srcP: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
+  let seed = u32(u.c.w);
+  let rect = u.imgRect;
+  let pal = u32(u.o.w + 0.5);
+  var n = 2;
+  if (pal == 3u) { n = 3; }
+  let cellPx = u.q.x * 0.0018 * max(rect.z, rect.w);
+  let fade = smoothstep(1.5, 3.0, cellPx);
+  let shift = min(u.q.z * 0.004 * max(rect.z, rect.w), 40.0);
+  let uneven = u.q.w;
+
+  var paper = vec3f(0.95, 0.935, 0.89);
+  paper += valueNoise(pf * vec2f(900.0, 300.0), seed + 141u) * 0.01 + valueNoise(pf * 2600.0, seed + 143u) * 0.008;
+  var col = srgbToLinear(clamp(paper, vec3f(0.0), vec3f(1.0)));
+
+  for (var i = 0; i < 3; i++) {
+    if (i >= n) { break; }
+    let ang = hash01(vec2i(i, 23), seed) * 6.2831853;
+    let off = vec2f(cos(ang), sin(ang)) * shift * select(1.0, 0.0, i == 0);
+    let t = clamp(srcAt(srcP - off) * u.d.w, vec3f(0.0), vec3f(1.0));
+    let a = risoSeparate(t, pal, n);
+    let area = a[i];
+    // Grano de tinta: umbral aleatorio con la misma distribución en toda la superficie.
+    let p = (imgLocal - off) / cellPx;
+    let nz = (0.8 * valueNoise(p, seed + 151u + u32(i)) + 0.6 * valueNoise(p * 2.5, seed + 155u + u32(i))) / 0.79;
+    let th = 0.5 * (1.0 + tanh(0.7978 * (nz + 0.0447 * nz * nz * nz)));
+    let aa = clamp(0.8 / cellPx, 0.02, 0.3);
+    let grainInk = max(smoothstep(th - aa, th + aa, area) * smoothstep(0.0, 0.03, area), smoothstep(0.97, 1.0, area));
+    var ink = mix(area, grainInk, fade);
+    // Tinta despareja: manchas suaves, bandas del rodillo y puntitos sin tinta.
+    let blot = valueNoise(pf * 6.0 + vec2f(f32(i) * 5.0), seed + 161u) * 0.5 + 0.5;
+    let band = valueNoise(vec2f(f32(i) * 3.0, pf.y * 9.0), seed + 163u) * 0.5 + 0.5;
+    let voids = smoothstep(1.5, 1.9, valueNoise(pf * 1400.0 + vec2f(f32(i) * 11.0), seed + 167u));
+    let dens = 1.0 - uneven * (0.15 * blot + 0.1 * smoothstep(0.6, 1.0, band) + 0.8 * voids);
+    col *= mix(vec3f(1.0), risoInk(pal, i), clamp(ink * dens, 0.0, 1.0));
+  }
+  return clamp(linearToSrgb(col), vec3f(0.0), vec3f(1.0));
+}
+
 // Placa de hierro alrededor de la imagen: laca negra con brillo leve, rayas finas y óxido.
 fn plateFrame(gpx: vec2f) -> vec3f {
   let outDims = u.a.zw;
@@ -807,6 +897,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       res = vhsPath(uvImg, gpx);
     } else if (fx == FX_CCD) {
       res = ccdPath(uvImg);
+    } else if (fx == FX_RISO) {
+      res = risoPath(srcP, pf, imgLocal);
     } else if (fx == FX_HALFTONE) {
       res = halftonePath(srcP, pf, imgLocal);
     } else if (fx == FX_TINTYPE) {

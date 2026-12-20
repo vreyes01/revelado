@@ -19,6 +19,7 @@ const uint FX_PRINT = 12u;
 const uint FX_SUPER8 = 13u;
 const uint FX_TINTYPE = 14u;
 const uint FX_HALFTONE = 15u;
+const uint FX_RISO = 16u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -474,6 +475,95 @@ vec3 halftonePath(vec2 srcP, vec2 pf, vec2 imgLocal) {
   return clamp(linearToSrgb(col), vec3(0.0), vec3(1.0));
 }
 
+// Risografía: tintas planas semitransparentes (en luz lineal) de cada combinación.
+vec3 risoInk(uint pal, int i) {
+  vec3 pink = vec3(1.0, 0.064, 0.26);
+  vec3 blue = vec3(0.0, 0.19, 0.52);
+  vec3 red = vec3(0.79, 0.027, 0.027);
+  vec3 teal = vec3(0.0, 0.26, 0.26);
+  vec3 yellow = vec3(1.0, 0.69, 0.0);
+  vec3 black = vec3(0.02, 0.02, 0.025);
+  if (pal == 1u) { return i == 0 ? red : teal; }
+  if (pal == 2u) { return i == 0 ? yellow : blue; }
+  if (pal == 3u) { return i == 0 ? pink : (i == 1 ? yellow : blue); }
+  if (pal == 4u) { return i == 0 ? black : red; }
+  return i == 0 ? pink : blue;
+}
+
+vec3 inv3(vec3 m0, vec3 m1, vec3 m2, vec3 b) {
+  vec3 r0 = cross(m1, m2);
+  vec3 r1 = cross(m2, m0);
+  vec3 r2 = cross(m0, m1);
+  float det = dot(m0, r0);
+  return vec3(dot(r0, b), dot(r1, b), dot(r2, b)) / det;
+}
+
+// Cuánta tinta de cada color reproduce mejor el color pedido (tonos en escala perceptual).
+vec3 risoSeparate(vec3 t, uint pal, int n) {
+  vec3 gt = pow(t, vec3(1.0 / 2.2));
+  vec3 a = vec3(0.3);
+  for (int it = 0; it < 6; it++) {
+    vec3 f0 = vec3(1.0) - a.x * (vec3(1.0) - risoInk(pal, 0));
+    vec3 f1 = vec3(1.0) - a.y * (vec3(1.0) - risoInk(pal, 1));
+    vec3 f2 = vec3(1.0);
+    if (n > 2) { f2 = vec3(1.0) - a.z * (vec3(1.0) - risoInk(pal, 2)); }
+    vec3 r = max(f0 * f1 * f2, vec3(1e-4));
+    vec3 g = pow(r, vec3(1.0 / 2.2));
+    vec3 dg = g / (2.2 * r);
+    vec3 j0 = -r * (vec3(1.0) - risoInk(pal, 0)) / max(f0, vec3(1e-3)) * dg;
+    vec3 j1 = -r * (vec3(1.0) - risoInk(pal, 1)) / max(f1, vec3(1e-3)) * dg;
+    vec3 j2 = vec3(0.0);
+    if (n > 2) { j2 = -r * (vec3(1.0) - risoInk(pal, 2)) / max(f2, vec3(1e-3)) * dg; }
+    vec3 e = gt - g;
+    float lam = 1e-3;
+    vec3 m0 = vec3(dot(j0, j0) + lam, dot(j1, j0), dot(j2, j0));
+    vec3 m1 = vec3(dot(j0, j1), dot(j1, j1) + lam, dot(j2, j1));
+    vec3 m2 = vec3(dot(j0, j2), dot(j1, j2), dot(j2, j2) + lam);
+    vec3 d = inv3(m0, m1, m2, vec3(dot(j0, e), dot(j1, e), dot(j2, e)));
+    a = clamp(a + d, vec3(0.0), vec3(1.0));
+  }
+  return a;
+}
+
+vec3 risoPath(vec2 srcP, vec2 pf, vec2 imgLocal) {
+  uint seed = uint(u.c.w);
+  vec4 rect = u.imgRect;
+  uint pal = uint(u.o.w + 0.5);
+  int n = 2;
+  if (pal == 3u) { n = 3; }
+  float cellPx = u.q.x * 0.0018 * max(rect.z, rect.w);
+  float fade = smoothstep(1.5, 3.0, cellPx);
+  float shift = min(u.q.z * 0.004 * max(rect.z, rect.w), 40.0);
+  float uneven = u.q.w;
+
+  vec3 paper = vec3(0.95, 0.935, 0.89);
+  paper += valueNoise(pf * vec2(900.0, 300.0), seed + 141u) * 0.01 + valueNoise(pf * 2600.0, seed + 143u) * 0.008;
+  vec3 col = srgbToLinear(clamp(paper, vec3(0.0), vec3(1.0)));
+
+  for (int i = 0; i < 3; i++) {
+    if (i >= n) { break; }
+    float ang = hash01(ivec2(i, 23), seed) * 6.2831853;
+    vec2 off = vec2(cos(ang), sin(ang)) * shift * (i == 0 ? 0.0 : 1.0);
+    vec3 t = clamp(srcAt(srcP - off) * u.d.w, vec3(0.0), vec3(1.0));
+    vec3 a = risoSeparate(t, pal, n);
+    float area = a[i];
+    // Grano de tinta: umbral aleatorio con la misma distribución en toda la superficie.
+    vec2 p = (imgLocal - off) / cellPx;
+    float nz = (0.8 * valueNoise(p, seed + 151u + uint(i)) + 0.6 * valueNoise(p * 2.5, seed + 155u + uint(i))) / 0.79;
+    float th = 0.5 * (1.0 + tanh(0.7978 * (nz + 0.0447 * nz * nz * nz)));
+    float aa = clamp(0.8 / cellPx, 0.02, 0.3);
+    float grainInk = max(smoothstep(th - aa, th + aa, area) * smoothstep(0.0, 0.03, area), smoothstep(0.97, 1.0, area));
+    float ink = mix(area, grainInk, fade);
+    // Tinta despareja: manchas suaves, bandas del rodillo y puntitos sin tinta.
+    float blot = valueNoise(pf * 6.0 + vec2(float(i) * 5.0), seed + 161u) * 0.5 + 0.5;
+    float band = valueNoise(vec2(float(i) * 3.0, pf.y * 9.0), seed + 163u) * 0.5 + 0.5;
+    float voids = smoothstep(1.5, 1.9, valueNoise(pf * 1400.0 + vec2(float(i) * 11.0), seed + 167u));
+    float dens = 1.0 - uneven * (0.15 * blot + 0.1 * smoothstep(0.6, 1.0, band) + 0.8 * voids);
+    col *= mix(vec3(1.0), risoInk(pal, i), clamp(ink * dens, 0.0, 1.0));
+  }
+  return clamp(linearToSrgb(col), vec3(0.0), vec3(1.0));
+}
+
 vec3 plateFrame(vec2 gpx) {
   vec2 outDims = u.a.zw;
   vec2 pfo = gpx / max(outDims.x, outDims.y);
@@ -700,6 +790,7 @@ vec4 finalPass(vec4 pos) {
     vec3 res;
     if (fx == FX_VHS || fx == FX_CRT) res = vhsPath(uvImg, gpx);
     else if (fx == FX_CCD) res = ccdPath(uvImg);
+    else if (fx == FX_RISO) res = risoPath(srcP, pf, imgLocal);
     else if (fx == FX_HALFTONE) res = halftonePath(srcP, pf, imgLocal);
     else if (fx == FX_TINTYPE) res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     else res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);

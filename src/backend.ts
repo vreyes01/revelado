@@ -104,7 +104,7 @@ export abstract class BaseEngine {
       p.leak, p.dust, border, p.crtGlow,
       p.composite, p.wear, p.generation, p.osd,
       fx.id === 11 ? 1 : p.crt, p.curvature, p.scanlines, p.mask,
-      p.gate, fx.super8 ? 1 : 0, fx.plate ? 1 : 0, 0,
+      p.gate, fx.super8 ? 1 : 0, fx.plate ? 1 : 0, p.palette,
       p.dot, p.inkColor, p.misreg, p.dotGain,
     ]);
   }

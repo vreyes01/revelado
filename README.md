@@ -26,6 +26,9 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
     en negro; coberturas calculadas para que la mezcla de puntos conserve los tonos de la foto, planchas
     corridas, tinta que se esparce y papel de diario que amarillea. En miniaturas pasa a tono continuo para
     evitar moiré.
+  - **Risografía:** impresión de afiche o fanzine en dos o tres tintas planas semitransparentes (rosa y azul,
+    rojo y verde azulado, amarillo y azul, tres tintas, o negro y rojo). La foto se separa en esas tintas
+    buscando el color más parecido; grano de tinta, manchas, bandas del rodillo, puntos sin tinta y registro corrido.
   - **Foto impresa:** copia en papel de los años 70 u 80, desteñida hacia el rojo, con textura de papel y
     margen blanco que amarillea y se gasta en las orillas.
   - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.

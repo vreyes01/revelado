@@ -36,7 +36,8 @@ export interface Params {
   dot: number;          // semitono: tamaño del punto
   inkColor: number;     // semitono: 0 solo tinta negra, 1 cuatro tintas
   misreg: number;       // semitono: planchas corridas
-  dotGain: number;      // semitono: tinta que se corre en el papel
+  dotGain: number;      // semitono: tinta que se corre en el papel (risografía: tinta despareja)
+  palette: number;      // risografía: combinación de tintas
 }
 
 export type ParamKey = keyof Params;
@@ -76,6 +77,9 @@ const pct = (v: number) => `${Math.round(v * 100)} %`;
 const ev = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`;
 const temp = (v: number) => (Math.abs(v) < 0.005 ? 'neutra' : v > 0 ? `cálida ${pct(v)}` : `fría ${pct(-v)}`);
 
+/** Nombres de las combinaciones de tintas de la risografía (mismo orden que el shader). */
+const RISO_PALETTES = ['rosa y azul', 'rojo y verde azulado', 'amarillo y azul', 'rosa, amarillo y azul', 'negro y rojo'];
+
 const S = {
   intensity: { key: 'intensity', label: 'Intensidad', min: 0, max: 1, step: 0.01, format: pct },
   exposure: { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, format: ev },
@@ -114,6 +118,9 @@ const S = {
   inkColor: { key: 'inkColor', label: 'Color', min: 0, max: 1, step: 0.01, format: pct },
   misreg: { key: 'misreg', label: 'Registro corrido', min: 0, max: 1, step: 0.01, format: pct },
   dotGain: { key: 'dotGain', label: 'Tinta corrida', min: 0, max: 1, step: 0.01, format: pct },
+  grainDot: { key: 'dot', label: 'Tamaño del grano', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  uneven: { key: 'dotGain', label: 'Tinta despareja', min: 0, max: 1, step: 0.01, format: pct },
+  palette: { key: 'palette', label: 'Tintas', min: 0, max: 4, step: 1, format: (v) => RISO_PALETTES[Math.round(v)] ?? '' },
   paperAge: { key: 'tone', label: 'Papel amarillento', min: 0, max: 1, step: 0.01, format: pct },
   gate: { key: 'gate', label: 'Ventanilla del proyector', min: 0, max: 1, step: 0.01, format: pct },
   generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
@@ -128,7 +135,7 @@ export const BASE: Params = {
   quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
   composite: 0, wear: 0, generation: 1, osd: 1, ratio43: 0,
   crt: 0, curvature: 0.5, scanlines: 0.7, mask: 0.6, crtGlow: 0.5, gate: 0,
-  dot: 1, inkColor: 1, misreg: 0.3, dotGain: 0.3,
+  dot: 1, inkColor: 1, misreg: 0.3, dotGain: 0.3, palette: 0,
 };
 
 /** Ajustes de película comunes: fugas de luz, polvo y años. */
@@ -191,6 +198,13 @@ export const EFFECTS: EffectDef[] = [
     description: 'Impresión de diario o revista con trama de puntos: cuatro tintas en ángulos distintos, o solo negro como en el diario, con planchas algo corridas, tinta que se esparce y papel que amarillea.',
     sliders: [S.intensity, S.exposure, S.dot, S.inkColor, S.misreg, S.dotGain, S.paperAge],
     defaults: { tone: 0.3 },
+    hasDate: false, aux: 'film',
+  },
+  {
+    id: 16, name: 'Risografía', family: 'Imprenta',
+    description: 'Impresión de afiche o fanzine en dos o tres tintas planas que se mezclan al superponerse, con grano, tinta despareja, bandas del rodillo y colores algo corridos.',
+    sliders: [S.intensity, S.exposure, S.palette, S.grainDot, S.misreg, S.uneven],
+    defaults: { misreg: 0.4, dotGain: 0.5 },
     hasDate: false, aux: 'film',
   },
   {

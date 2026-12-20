@@ -13,7 +13,7 @@ struct U {
   k: vec4f,        // fugas de luz, polvo y rayas, borde de película, brillo del fósforo
   m: vec4f,        // VHS: señal compuesta, cinta gastada, generación, texto en pantalla
   n: vec4f,        // tele de tubo: activa, curvatura, líneas de barrido, máscara de fósforo
-  o: vec4f,        // orillas (Super 8 y ferrotipo), borde de 8 mm, placa de metal, libre
+  o: vec4f,        // orillas (Super 8 y ferrotipo), borde de 8 mm, placa de metal, tintas de la risografía
   q: vec4f,        // semitono: tamaño del punto, color, registro corrido, tinta corrida
 }
 
