@@ -3,6 +3,12 @@
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
+vec3 srgbToLinear(vec3 c) {
+  vec3 lo = c / 12.92;
+  vec3 hi = pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4));
+  return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.04045))));
+}
+
 vec3 linearToSrgb(vec3 c) {
   vec3 x = max(c, vec3(0.0));
   vec3 lo = x * 12.92;

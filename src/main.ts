@@ -2,7 +2,7 @@ import './style.css';
 import { Engine } from './gpu/engine';
 import { GLEngine } from './gl/glengine';
 import { type BaseEngine, type Extra, type Source } from './backend';
-import { EFFECTS, defaultsFor, geometry, type EffectDef, type Params } from './effects';
+import { CRT_SLIDERS, EFFECTS, defaultsFor, geometry, type EffectDef, type Params } from './effects';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
@@ -24,6 +24,9 @@ const vhsRow = $('vhsRow');
 const osdSel = $<HTMLSelectElement>('osd');
 const ratioBox = $<HTMLInputElement>('ratio43');
 const borderBox = $<HTMLInputElement>('border');
+const borderLabel = $('borderText');
+const crtBox = $<HTMLInputElement>('crt');
+const crtLabel = $('crtLabel');
 
 // Cada efecto guarda sus propios ajustes.
 const params: Record<number, Params> = Object.fromEntries(EFFECTS.map((fx) => [fx.id, defaultsFor(fx)]));
@@ -99,7 +102,8 @@ function buildControls() {
   const box = $('controls');
   box.innerHTML = '';
   const p = params[current.id];
-  for (const s of current.sliders) {
+  const sliders = current.id === 3 && p.crt > 0.5 ? [...current.sliders, ...CRT_SLIDERS] : current.sliders;
+  for (const s of sliders) {
     const wrap = document.createElement('label');
     wrap.className = 'slider';
     const head = document.createElement('div');
@@ -146,9 +150,14 @@ function buildControls() {
 
   dateRow.hidden = !current.hasDate;
   showDate.checked = p.showDate > 0.5;
-  borderRow.hidden = !current.canBorder;
+  borderRow.hidden = !current.canBorder && !current.printFrame;
   borderBox.checked = p.border > 0.5;
+  borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : 'Borde de película de 35 mm';
   vhsRow.hidden = current.aux !== 'vhs';
+  // La tele de tubo no tiene texto de cinta ni opción de verse en otra tele.
+  osdSel.hidden = current.id !== 3;
+  crtLabel.hidden = current.id !== 3;
+  crtBox.checked = p.crt > 0.5;
   osdSel.value = String(Math.round(p.osd));
   ratioBox.checked = p.ratio43 > 0.5;
   $('effectName').textContent = current.name;
@@ -480,6 +489,7 @@ async function init() {
   };
   borderBox.addEventListener('change', () => { params[current.id].border = borderBox.checked ? 1 : 0; geometryChanged(); });
   ratioBox.addEventListener('change', () => { params[current.id].ratio43 = ratioBox.checked ? 1 : 0; geometryChanged(); });
+  crtBox.addEventListener('change', () => { params[current.id].crt = crtBox.checked ? 1 : 0; buildControls(); requestFrame(); drawThumbs(); });
   osdSel.addEventListener('change', () => { params[current.id].osd = Number(osdSel.value); requestFrame(); });
   dateInput.addEventListener('change', () => { syncDate(); requestFrame(); drawThumbs(); });
   exportBtn.addEventListener('click', doExport);

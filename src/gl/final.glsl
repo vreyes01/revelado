@@ -14,6 +14,8 @@ const uint FX_CINE = 7u;
 const uint FX_DIAPO = 8u;
 const uint FX_CRUZADO = 9u;
 const uint FX_LOMO = 10u;
+const uint FX_CRT = 11u;
+const uint FX_PRINT = 12u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -82,6 +84,12 @@ Emul emulsion(uint fx) {
     e.lift = vec3(0.010, 0.012, 0.040); e.top = vec3(0.99, 0.99, 0.80);
     e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
     e.halTint = vec3(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_PRINT) {
+    e.k = vec3(0.86, 0.85, 0.82); e.shift = vec3(0.04, 0.0, -0.06);
+    e.lift = vec3(0.030, 0.026, 0.022); e.top = vec3(0.94, 0.92, 0.85);
+    e.sat = 0.86; e.grainCell = 0.00032; e.grainAmt = 0.7;
+    e.halTint = vec3(1.0, 0.6, 0.35); e.halGain = 0.5;
+    e.highTint = vec3(1.02, 1.0, 0.95); e.vig = 0.6;
   } else if (fx == FX_LOMO) {
     e.k = vec3(1.12, 1.10, 1.05); e.shift = vec3(0.02, 0.03, -0.06);
     e.lift = vec3(0.006, 0.008, 0.012); e.top = vec3(0.98, 0.97, 0.93);
@@ -287,10 +295,75 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
     float dcov = dustCover(pf, seed, u.k.y);
     v = mix(v, e.dustDark > 0.5 ? vec3(0.06) : vec3(0.93), dcov * 0.9);
   }
+  if (fx == FX_PRINT) {
+    float fib = valueNoise(pf * vec2(900.0, 260.0), seed + 61u) * 0.6 + valueNoise(pf * 2400.0, seed + 63u) * 0.4;
+    float sheen = valueNoise(uvImg * 3.0, seed + 67u);
+    v *= 1.0 + fib * 0.022 + sheen * 0.015;
+    v += (vec3(0.035, 0.03, 0.02) * u.f.w) * (1.0 - vl);
+  }
   return clamp(v, vec3(0.0), vec3(1.0));
 }
 
+vec3 beam(float dist, vec3 c) {
+  vec3 sigma = mix(vec3(0.22), vec3(0.36), clamp(c, vec3(0.0), vec3(1.0)));
+  return c * exp(-0.5 * dist * dist / (sigma * sigma)) / (sigma * 2.5066);
+}
+
+vec3 crtDisplay(vec2 uvImg, vec2 gpx) {
+  vec4 rect = u.imgRect;
+  float lines = float(textureSize(aux0, 0).y);
+  float curv = u.n.y;
+  vec2 d0 = uvImg * 2.0 - 1.0;
+  vec2 d = d0 * (1.0 + curv * vec2(0.08, 0.11) * (d0.yx * d0.yx));
+  vec2 uv = d * 0.5 + 0.5;
+
+  vec2 pxUv = 1.5 / rect.zw;
+  float rad = 0.02 + 0.05 * curv;
+  vec2 q = abs(d) - (vec2(1.0) - rad);
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad;
+  float inside = 1.0 - smoothstep(-pxUv.y * 2.0, pxUv.y * 2.0, sd);
+
+  float ly = uv.y * lines - 0.5;
+  float l0 = floor(ly);
+  float f = ly - l0;
+  vec3 c0 = srgbToLinear(textureLod(aux0, vec2(uv.x, (l0 + 0.5) / lines), 0.0).rgb);
+  vec3 c1 = srgbToLinear(textureLod(aux0, vec2(uv.x, (l0 + 1.5) / lines), 0.0).rgb);
+  vec3 plain = srgbToLinear(textureLod(aux0, uv, 0.0).rgb);
+  vec3 scanned = beam(f, c0) + beam(1.0 - f, c1);
+  float pxPerLine = rect.w / lines;
+  vec3 c = mix(plain, scanned, clamp((pxPerLine - 1.5) / 2.0, 0.0, 1.0) * u.n.z);
+
+  if (u.k.w > 0.0) {
+    vec3 glow = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7853982;
+      vec2 o = vec2(cos(a), sin(a));
+      glow += srgbToLinear(textureLod(aux0, uv + o * vec2(2.5 / lines * rect.w / rect.z, 2.5 / lines), 0.0).rgb);
+      glow += srgbToLinear(textureLod(aux0, uv + o * vec2(7.0 / lines * rect.w / rect.z, 7.0 / lines), 0.0).rgb);
+    }
+    c += glow / 16.0 * 0.35 * u.k.w;
+  }
+
+  float triad = rect.z / 640.0;
+  float t = (gpx.x - rect.x) / triad;
+  vec3 w = vec3(0.35) + 1.3 * (0.5 + 0.5 * cos(6.2831853 * (vec3(t) - vec3(0.0, 1.0 / 3.0, 2.0 / 3.0))));
+  float mfade = clamp((triad - 2.5) / 1.5, 0.0, 1.0) * u.n.w;
+  c *= mix(vec3(1.0), w, mfade);
+
+  c = pow(max(c, vec3(0.0)), vec3(1.08));
+  float r2 = dot(d0, d0) * 0.5;
+  c *= 1.0 - 0.18 * r2;
+
+  vec3 glass = vec3(0.012) + vec3(0.02) * (1.0 - smoothstep(0.0, 0.6, length(d0 - vec2(-0.4, -0.7))));
+  return linearToSrgb(mix(glass, c, inside));
+}
+
 vec3 vhsPath(vec2 uvImg, vec2 gpx) {
+  if (u.n.x > 0.5) {
+    vec3 cv = crtDisplay(uvImg, gpx);
+    cv += hashGauss(ivec2(gpx), uint(u.c.w) + 101u) * 0.008 * u.g.w;
+    return clamp(cv, vec3(0.0), vec3(1.0));
+  }
   vec3 v = textureLod(aux0, uvImg, 0.0).rgb;
   float lines = float(textureSize(aux0, 0).y);
   float scale = u.imgRect.w / lines;
@@ -324,6 +397,25 @@ vec3 frameColor(vec2 gpx) {
   return clamp(paper, vec3(0.0), vec3(1.0));
 }
 
+
+vec3 printPaper(vec2 gpx) {
+  vec2 outDims = u.a.zw;
+  vec2 pfo = gpx / max(outDims.x, outDims.y);
+  uint seed = uint(u.c.w);
+  float age = u.f.w;
+  vec3 paper = vec3(0.95, 0.945, 0.925);
+  paper += valueNoise(pfo * vec2(900.0, 260.0), seed + 61u) * 0.012 + valueNoise(pfo / 0.0009, seed + 43u) * 0.008;
+  float edge = min(min(gpx.x, outDims.x - gpx.x), min(gpx.y, outDims.y - gpx.y)) / max(outDims.x, outDims.y);
+  float blot = valueNoise(pfo * 6.0, seed + 71u) * 0.5 + 0.5;
+  float yellow = clamp(age * (0.55 + 0.45 * blot) + age * (1.0 - smoothstep(0.0, 0.03, edge)) * 0.6, 0.0, 1.0);
+  paper *= mix(vec3(1.0), vec3(0.98, 0.90, 0.72), yellow);
+  float wornEdge = 1.0 - smoothstep(0.0, 0.0025 + 0.002 * (valueNoise(pfo * 80.0, seed + 73u) * 0.5 + 0.5), edge);
+  paper *= 1.0 - 0.12 * wornEdge;
+  vec4 r = u.imgRect;
+  vec2 dd = max(max(r.xy - gpx, gpx - (r.xy + r.zw)), vec2(0.0));
+  paper *= 1.0 - 0.05 * exp(-length(dd) / (0.002 * outDims.x));
+  return clamp(paper, vec3(0.0), vec3(1.0));
+}
 
 vec3 filmRebate(vec2 gpx) {
   vec4 r = u.imgRect;
@@ -380,7 +472,8 @@ vec4 finalPass(vec4 pos) {
     inImg = length(max(q, vec2(0.0))) <= rad;
   }
   if (!inImg) {
-    outc = border ? filmRebate(gpx) : frameColor(gpx);
+    if (fx == FX_PRINT) outc = printPaper(gpx);
+    else outc = border ? filmRebate(gpx) : frameColor(gpx);
   } else {
     vec2 imgLocal = gpx - rect.xy;
     vec2 srcP = imgLocal + u.b.zw;
@@ -388,7 +481,7 @@ vec4 finalPass(vec4 pos) {
     vec2 uvSrc = srcP / u.c.xy;
     vec2 pf = imgLocal * u.c.z;
     vec3 res;
-    if (fx == FX_VHS) res = vhsPath(uvImg, gpx);
+    if (fx == FX_VHS || fx == FX_CRT) res = vhsPath(uvImg, gpx);
     else if (fx == FX_CCD) res = ccdPath(uvImg);
     else res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);
     vec3 o = linearToSrgb(srcAt(srcP));

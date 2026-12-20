@@ -27,6 +27,11 @@ export interface Params {
   generation: number;   // VHS: generaciones de copia (1 = original)
   osd: number;          // VHS: texto en pantalla (0 nada, 1 reproducción, 2 grabación)
   ratio43: number;      // VHS: recorte a 4:3
+  crt: number;          // VHS: verlo en una tele de tubo (0 o 1)
+  curvature: number;    // tele de tubo: curvatura de la pantalla
+  scanlines: number;    // tele de tubo: líneas del barrido
+  mask: number;         // tele de tubo: franjas de fósforo de colores
+  crtGlow: number;      // tele de tubo: brillo del fósforo
 }
 
 export type ParamKey = keyof Params;
@@ -54,6 +59,8 @@ export interface EffectDef {
   instantFrame?: boolean;
   /** Película de 35 mm: puede llevar el borde con perforaciones. */
   canBorder?: boolean;
+  /** Foto impresa: puede llevar un margen de papel blanco. */
+  printFrame?: boolean;
 }
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
@@ -86,14 +93,22 @@ const S = {
   dust: { key: 'dust', label: 'Polvo y rayas', min: 0, max: 1.5, step: 0.01, format: pct },
   composite: { key: 'composite', label: 'Señal compuesta', min: 0, max: 1, step: 0.01, format: pct },
   wear: { key: 'wear', label: 'Cinta gastada', min: 0, max: 1, step: 0.01, format: pct },
+  curvature: { key: 'curvature', label: 'Curvatura', min: 0, max: 1, step: 0.01, format: pct },
+  scanlines: { key: 'scanlines', label: 'Líneas de barrido', min: 0, max: 1, step: 0.01, format: pct },
+  mask: { key: 'mask', label: 'Máscara de fósforo', min: 0, max: 1, step: 0.01, format: pct },
+  crtGlow: { key: 'crtGlow', label: 'Brillo del fósforo', min: 0, max: 1, step: 0.01, format: pct },
   generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
 } satisfies Record<string, SliderDef>;
+
+/** Controles de la tele de tubo, para mostrarlos también en el VHS cuando se ve en una. */
+export const CRT_SLIDERS: SliderDef[] = [S.curvature, S.scanlines, S.mask, S.crtGlow];
 
 export const BASE: Params = {
   intensity: 1, exposure: 0, temperature: 0, grain: 1, grainSize: 1, halation: 1, bloom: 0.6,
   vignette: 0.4, softness: 0, tone: 0, flash: 0, bleed: 1, tracking: 0.4, noise: 1, sharpen: 1,
   quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
   composite: 0, wear: 0, generation: 1, osd: 1, ratio43: 0,
+  crt: 0, curvature: 0.5, scanlines: 0.7, mask: 0.6, crtGlow: 0.5,
 };
 
 /** Ajustes de película comunes: fugas de luz, polvo y años. */
@@ -138,6 +153,13 @@ export const EFFECTS: EffectDef[] = [
     defaults: { grain: 1, halation: 0.8, vignette: 0.6 }, hasDate: false, aux: 'film', canBorder: true,
   },
   {
+    id: 12, name: 'Foto impresa', family: 'Papel',
+    description: 'Copia en papel de los años 70 u 80: colores desteñidos que viran al rojo, blancos amarillentos, textura del papel y margen blanco con orillas gastadas.',
+    sliders: [S.intensity, S.exposure, S.temperature, S.age, S.grain, S.vignette, S.dust, S.leak],
+    defaults: { tone: 0.55, grain: 0.6, vignette: 0.3, halation: 0.3, bloom: 0.3, dust: 0.3, border: 1 },
+    hasDate: false, aux: 'film', printFrame: true,
+  },
+  {
     id: 2, name: 'Instantánea', family: 'Instantánea',
     description: 'Foto instantánea cuadrada con marco de papel: química suave, negros levantados, luces cremosas y bordes irregulares.',
     sliders: [S.intensity, S.exposure, S.temperature, S.softness, S.chemistry, S.age, S.grain, S.vignette, S.dust],
@@ -149,6 +171,13 @@ export const EFFECTS: EffectDef[] = [
     description: 'Cinta de video casera: poca resolución, color corrido y desfasado, realce de bordes, ruido de cinta, arcoíris de la señal compuesta y falla de tracking.',
     sliders: [S.intensity, S.exposure, S.bleed, S.composite, S.tapeNoise, S.tracking, S.wear, S.generation, S.edge],
     defaults: { noise: 1, tracking: 0.4, bleed: 1, sharpen: 1, composite: 0.5, wear: 0.25, generation: 1, osd: 1 }, hasDate: true, aux: 'vhs',
+  },
+  {
+    id: 11, name: 'Tele de tubo', family: 'Video',
+    description: 'La foto vista en un televisor de tubo: pantalla curva, líneas del barrido, franjas de fósforo de colores y un brillo suave alrededor de las luces.',
+    sliders: [S.intensity, S.exposure, S.curvature, S.scanlines, S.mask, S.crtGlow, S.composite, S.bleed],
+    defaults: { noise: 0.15, tracking: 0, wear: 0, generation: 1, composite: 0.5, bleed: 0.6, sharpen: 0.6, osd: 0, showDate: 0, crt: 1 },
+    hasDate: false, aux: 'vhs',
   },
   {
     id: 4, name: 'Desechable', family: 'Cámaras',
@@ -205,6 +234,11 @@ export function geometry(fx: EffectDef, W: number, H: number, p?: Params): Geome
     if (W / H > 4 / 3) cw = Math.round((H * 4) / 3);
     else ch = Math.round((W * 3) / 4);
     return { outW: cw, outH: ch, rect: [0, 0, cw, ch], crop: [Math.floor((W - cw) / 2), Math.floor((H - ch) / 2)] };
+  }
+  if (fx.printFrame && p && p.border > 0.5) {
+    // Margen de papel blanco de las copias antiguas.
+    const m = Math.round(0.05 * Math.min(W, H));
+    return { outW: W + 2 * m, outH: H + 2 * m, rect: [m, m, W, H], crop: [0, 0] };
   }
   if (fx.canBorder && p && p.border > 0.5) {
     // Película de 35 mm: cuadro de 36 x 24 mm en una tira de 35 mm de ancho.

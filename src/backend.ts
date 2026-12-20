@@ -28,7 +28,7 @@ export const HAL_SIGMA = 0.0045;  // en fracción del lado largo
 export const BLOOM_SIGMA = 0.025;
 export const SOFT_SIGMA = 0.0025;
 export const TILE = 2048;
-export const U_BYTES = 192;      // tamaño del bloque de parámetros (12 vec4)
+export const U_BYTES = 208;      // tamaño del bloque de parámetros (13 vec4)
 export const MARGIN = 64;         // vecindad para la aberración cromática al exportar por mosaicos
 
 export function fit(w: number, h: number, long: number): [number, number] {
@@ -83,7 +83,7 @@ export abstract class BaseEngine {
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
-  /** Parámetros del shader para una vista (12 vec4, mismo orden que uniforms.wgsl). */
+  /** Parámetros del shader para una vista (13 vec4, mismo orden que uniforms.wgsl). */
   protected uniforms(fx: EffectDef, p: Params, x: Extra, v: View): Float32Array<ArrayBuffer> {
     const [W, H] = this.fullSize;
     const g = geometry(fx, W, H, p);
@@ -101,8 +101,9 @@ export abstract class BaseEngine {
       p.flash, p.bleed, p.tracking, p.noise,
       x.date[0], x.date[1], x.date[2], fx.hasDate ? p.showDate : 0,
       p.sharpen, p.quality, p.aberration, p.chemistry,
-      p.leak, p.dust, border, 0,
+      p.leak, p.dust, border, p.crtGlow,
       p.composite, p.wear, p.generation, p.osd,
+      fx.id === 11 ? 1 : p.crt, p.curvature, p.scanlines, p.mask,
     ]);
   }
 
@@ -115,6 +116,9 @@ export abstract class BaseEngine {
     const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
     u[17] = 0; // intensidad
     u[18] = 0; // comparación antes/después
+    // La tele de tubo se dibuja en el pase final: sus controles no rehacen la señal de video.
+    u[43] = 0;
+    u.fill(0, 48, 52);
     return `${fx.aux}|${Array.from(u).join(',')}`;
   }
 

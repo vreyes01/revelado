@@ -114,7 +114,8 @@ fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let band = exp(-pow((yf - bandY) / (dims.y * 0.018), 2.0)) * u.g.z;
   off += band * (5.0 + 12.0 * hash01(vec2i(3, yi), seed)) * sc;
   // Cambio de cabezal en las últimas líneas.
-  let hs = smoothstep(dims.y * 0.975, dims.y, yf);
+  // (no en la tele de tubo: ahí la señal llega por antena, no de una cinta).
+  let hs = smoothstep(dims.y * 0.975, dims.y, yf) * select(1.0, 0.0, u.d.x > 10.5);
   off += hs * 12.0 * sc;
   let x = pos.x - off;
 

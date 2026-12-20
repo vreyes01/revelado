@@ -20,6 +20,8 @@ const FX_CINE: u32 = 7u;
 const FX_DIAPO: u32 = 8u;
 const FX_CRUZADO: u32 = 9u;
 const FX_LOMO: u32 = 10u;
+const FX_CRT: u32 = 11u;
+const FX_PRINT: u32 = 12u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -97,6 +99,13 @@ fn emulsion(fx: u32) -> Emul {
     e.lift = vec3f(0.010, 0.012, 0.040); e.top = vec3f(0.99, 0.99, 0.80);
     e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
     e.halTint = vec3f(1.0, 0.5, 0.1); e.halGain = 1.2;
+  } else if (fx == FX_PRINT) {
+    // Foto impresa: copia en papel brillante de laboratorio, algo plana y de blancos cálidos.
+    e.k = vec3f(0.86, 0.85, 0.82); e.shift = vec3f(0.04, 0.0, -0.06);
+    e.lift = vec3f(0.030, 0.026, 0.022); e.top = vec3f(0.94, 0.92, 0.85);
+    e.sat = 0.86; e.grainCell = 0.00032; e.grainAmt = 0.7;
+    e.halTint = vec3f(1.0, 0.6, 0.35); e.halGain = 0.5;
+    e.highTint = vec3f(1.02, 1.0, 0.95); e.vig = 0.6;
   } else if (fx == FX_LOMO) {
     // Lomo: cámara de juguete con lente simple, color saturado y viñeta muy marcada.
     e.k = vec3f(1.12, 1.10, 1.05); e.shift = vec3f(0.02, 0.03, -0.06);
@@ -330,11 +339,87 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
     let dcov = dustCover(pf, seed, u.k.y);
     v = mix(v, select(vec3f(0.93), vec3f(0.06), e.dustDark > 0.5), dcov * 0.9);
   }
+  if (fx == FX_PRINT) {
+    // Textura del papel: fibras finas y un brillo apenas disparejo de la capa satinada.
+    let fib = valueNoise(pf * vec2f(900.0, 260.0), seed + 61u) * 0.6 + valueNoise(pf * 2400.0, seed + 63u) * 0.4;
+    let sheen = valueNoise(uvImg * 3.0, seed + 67u);
+    v *= 1.0 + fib * 0.022 + sheen * 0.015;
+    v += (vec3f(0.035, 0.03, 0.02) * u.f.w) * (1.0 - vl);
+  }
   return clamp(v, vec3f(0.0), vec3f(1.0));
+}
+
+// Haz de electrones: perfil gaussiano por línea, más ancho donde la imagen es clara.
+fn beam(dist: f32, c: vec3f) -> vec3f {
+  let sigma = mix(vec3f(0.22), vec3f(0.36), clamp(c, vec3f(0.0), vec3f(1.0)));
+  return c * exp(-0.5 * dist * dist / (sigma * sigma)) / (sigma * 2.5066);
+}
+
+// Tele de tubo: pantalla curva, líneas del barrido, rejilla de fósforo y su brillo.
+fn crtDisplay(uvImg: vec2f, gpx: vec2f) -> vec3f {
+  let rect = u.imgRect;
+  let lines = f32(textureDimensions(aux0).y);
+  let curv = u.n.y;
+
+  // Curvatura de la pantalla: el centro se agranda y las orillas se doblan hacia adentro.
+  let d0 = uvImg * 2.0 - 1.0;
+  let d = d0 * (1.0 + curv * vec2f(0.08, 0.11) * (d0.yx * d0.yx));
+  let uv = d * 0.5 + 0.5;
+
+  // Contorno del vidrio con esquinas redondeadas; afuera, el marco negro de la tele.
+  let pxUv = 1.5 / rect.zw;
+  let rad = 0.02 + 0.05 * curv;
+  let q = abs(d) - (vec2f(1.0) - rad);
+  let sd = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - rad;
+  let inside = 1.0 - smoothstep(-pxUv.y * 2.0, pxUv.y * 2.0, sd);
+
+  // Líneas: se muestrean los centros de las dos líneas vecinas y se suman sus haces.
+  let ly = uv.y * lines - 0.5;
+  let l0 = floor(ly);
+  let f = ly - l0;
+  let c0 = srgbToLinear(textureSampleLevel(aux0, samp, vec2f(uv.x, (l0 + 0.5) / lines), 0.0).rgb);
+  let c1 = srgbToLinear(textureSampleLevel(aux0, samp, vec2f(uv.x, (l0 + 1.5) / lines), 0.0).rgb);
+  let plain = srgbToLinear(textureSampleLevel(aux0, samp, uv, 0.0).rgb);
+  let scanned = beam(f, c0) + beam(1.0 - f, c1);
+  let pxPerLine = rect.w / lines;
+  var c = mix(plain, scanned, clamp((pxPerLine - 1.5) / 2.0, 0.0, 1.0) * u.n.z);
+
+  // Brillo del fósforo: luz que se difunde en el vidrio alrededor de las zonas claras.
+  if (u.k.w > 0.0) {
+    var glow = vec3f(0.0);
+    for (var i = 0; i < 8; i++) {
+      let a = f32(i) * 0.7853982;
+      let o = vec2f(cos(a), sin(a));
+      glow += srgbToLinear(textureSampleLevel(aux0, samp, uv + o * vec2f(2.5 / lines * rect.w / rect.z, 2.5 / lines), 0.0).rgb);
+      glow += srgbToLinear(textureSampleLevel(aux0, samp, uv + o * vec2f(7.0 / lines * rect.w / rect.z, 7.0 / lines), 0.0).rgb);
+    }
+    c += glow / 16.0 * 0.35 * u.k.w;
+  }
+
+  // Rejilla de fósforo: franjas rojas, verdes y azules; se apaga si son menores que un píxel.
+  let triad = rect.z / 640.0;
+  let t = (gpx.x - rect.x) / triad;
+  let w = vec3f(0.35) + 1.3 * (0.5 + 0.5 * cos(6.2831853 * (vec3f(t) - vec3f(0.0, 1.0 / 3.0, 2.0 / 3.0))));
+  let mfade = clamp((triad - 2.5) / 1.5, 0.0, 1.0) * u.n.w;
+  c *= mix(vec3f(1.0), w, mfade);
+
+  // Gamma algo más dura del tubo y viñeta leve.
+  c = pow(max(c, vec3f(0.0)), vec3f(1.08));
+  let r2 = dot(d0, d0) * 0.5;
+  c *= 1.0 - 0.18 * r2;
+
+  // Vidrio apagado fuera de la imagen: un gris casi negro con un reflejo suave arriba.
+  let glass = vec3f(0.012) + vec3f(0.02) * (1.0 - smoothstep(0.0, 0.6, length(d0 - vec2f(-0.4, -0.7))));
+  return linearToSrgb(mix(glass, c, inside));
 }
 
 // VHS: amplía el cuadro de video y agrega la estructura de líneas.
 fn vhsPath(uvImg: vec2f, gpx: vec2f) -> vec3f {
+  if (u.n.x > 0.5) {
+    var v = crtDisplay(uvImg, gpx);
+    v += hashGauss(vec2i(gpx), u32(u.c.w) + 101u) * 0.008 * u.g.w;
+    return clamp(v, vec3f(0.0), vec3f(1.0));
+  }
   var v = textureSampleLevel(aux0, samp, uvImg, 0.0).rgb;
   let lines = f32(textureDimensions(aux0).y);
   let scale = u.imgRect.w / lines;
@@ -370,6 +455,29 @@ fn frameColor(gpx: vec2f) -> vec3f {
   return clamp(paper, vec3f(0.0), vec3f(1.0));
 }
 
+
+// Margen de papel de una copia antigua: blanco que amarillea, fibras y orillas gastadas.
+fn printPaper(gpx: vec2f) -> vec3f {
+  let outDims = u.a.zw;
+  let pfo = gpx / max(outDims.x, outDims.y);
+  let seed = u32(u.c.w);
+  let age = u.f.w;
+  var paper = vec3f(0.95, 0.945, 0.925);
+  paper += valueNoise(pfo * vec2f(900.0, 260.0), seed + 61u) * 0.012 + valueNoise(pfo / 0.0009, seed + 43u) * 0.008;
+  // Manchas de amarilleo y orillas más oscuras con los años.
+  let edge = min(min(gpx.x, outDims.x - gpx.x), min(gpx.y, outDims.y - gpx.y)) / max(outDims.x, outDims.y);
+  let blot = valueNoise(pfo * 6.0, seed + 71u) * 0.5 + 0.5;
+  let yellow = clamp(age * (0.55 + 0.45 * blot) + age * (1.0 - smoothstep(0.0, 0.03, edge)) * 0.6, 0.0, 1.0);
+  paper *= mix(vec3f(1.0), vec3f(0.98, 0.90, 0.72), yellow);
+  // Orilla desgastada: el papel pierde el blanco en el corte.
+  let wornEdge = 1.0 - smoothstep(0.0, 0.0025 + 0.002 * (valueNoise(pfo * 80.0, seed + 73u) * 0.5 + 0.5), edge);
+  paper *= 1.0 - 0.12 * wornEdge;
+  // Leve sombra donde termina la emulsión.
+  let r = u.imgRect;
+  let dd = max(max(r.xy - gpx, gpx - (r.xy + r.zw)), vec2f(0.0));
+  paper *= 1.0 - 0.05 * exp(-length(dd) / (0.002 * outDims.x));
+  return clamp(paper, vec3f(0.0), vec3f(1.0));
+}
 
 // Borde de película de 35 mm: base oscura, perforaciones y números de cuadro en el margen.
 fn filmRebate(gpx: vec2f) -> vec3f {
@@ -434,7 +542,11 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     inImg = length(max(q, vec2f(0.0))) <= rad;
   }
   if (!inImg) {
-    outc = select(frameColor(gpx), filmRebate(gpx), border);
+    if (fx == FX_PRINT) {
+      outc = printPaper(gpx);
+    } else {
+      outc = select(frameColor(gpx), filmRebate(gpx), border);
+    }
   } else {
     let imgLocal = gpx - rect.xy;
     let srcP = imgLocal + u.b.zw;
@@ -442,7 +554,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uvSrc = srcP / u.c.xy;
     let pf = imgLocal * u.c.z;
     var res: vec3f;
-    if (fx == FX_VHS) {
+    if (fx == FX_VHS || fx == FX_CRT) {
       res = vhsPath(uvImg, gpx);
     } else if (fx == FX_CCD) {
       res = ccdPath(uvImg);

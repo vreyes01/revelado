@@ -95,7 +95,7 @@ vec4 vhsLine(vec4 pos) {
   float bandY = dims.y * (0.80 + 0.08 * hash01(ivec2(7, 7), seed));
   float band = exp(-pow((yf - bandY) / (dims.y * 0.018), 2.0)) * u.g.z;
   off += band * (5.0 + 12.0 * hash01(ivec2(3, yi), seed)) * sc;
-  float hs = smoothstep(dims.y * 0.975, dims.y, yf);
+  float hs = smoothstep(dims.y * 0.975, dims.y, yf) * (u.d.x > 10.5 ? 0.0 : 1.0);
   off += hs * 12.0 * sc;
   float x = pos.x - off;
 
