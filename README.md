@@ -22,6 +22,10 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
   - **Ferrotipo:** placa de colodión húmedo sobre hierro del siglo XIX: sensible solo al azul (cielos blancos,
     piel y rojos oscuros), tonos café y plata, lente antiguo borroso en remolino hacia las orillas, capa dispareja
     con orilla irregular, barniz amarillo y óxido, y borde opcional de placa de metal.
+  - **Semitono:** impresión de diario o revista con trama de puntos en cuatro tintas a 15°, 75°, 0° y 45°, o solo
+    en negro; coberturas calculadas para que la mezcla de puntos conserve los tonos de la foto, planchas
+    corridas, tinta que se esparce y papel de diario que amarillea. En miniaturas pasa a tono continuo para
+    evitar moiré.
   - **Foto impresa:** copia en papel de los años 70 u 80, desteñida hacia el rojo, con textura de papel y
     margen blanco que amarillea y se gasta en las orillas.
   - **Instantánea:** recorte cuadrado con marco de papel, química suave, revelado disparejo y años.

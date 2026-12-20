@@ -18,6 +18,7 @@ const uint FX_CRT = 11u;
 const uint FX_PRINT = 12u;
 const uint FX_SUPER8 = 13u;
 const uint FX_TINTYPE = 14u;
+const uint FX_HALFTONE = 15u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -411,6 +412,68 @@ vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   return clamp(v, vec3(0.0), vec3(1.0));
 }
 
+float htScreen(vec2 p, float ang, float cellPx, float area) {
+  float ca = cos(ang); float sa = sin(ang);
+  vec2 q = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y) / cellPx;
+  float s = 0.5 - 0.25 * (cos(6.2831853 * q.x) + cos(6.2831853 * q.y));
+  float x = 1.0 - 2.0 * area;
+  float t = 0.5 - 0.5 * sign(x) * pow(abs(x), 1.5625);
+  float aa = 1.2 / cellPx;
+  float ink = 1.0 - smoothstep(t - aa, t + aa, s);
+  return max(ink * smoothstep(0.0, aa, area), smoothstep(1.0 - aa, 1.0, area));
+}
+
+vec4 htCmyk(vec3 v, float color) {
+  vec3 ci = vec3(0.02, 0.33, 0.76);
+  vec3 mi = vec3(0.76, 0.03, 0.23);
+  vec3 yi = vec3(0.95, 0.79, 0.03);
+  // Negro solo en los tonos oscuros (reemplaza parte de las tres tintas de color).
+  float dark = 1.0 - pow(max(v.r, max(v.g, v.b)), 1.0 / 2.2);
+  float k = smoothstep(0.5, 1.0, dark) * 0.9;
+  vec3 t = clamp(v / (1.0 - k * 0.987), vec3(0.0), vec3(1.0));
+  // Coberturas que, mezcladas como luz, dan el color pedido (las tintas reales no son puras).
+  vec3 a = clamp(vec3(1.0) - t, vec3(0.0), vec3(1.0));
+  for (int i = 0; i < 5; i++) {
+    vec3 fc = vec3(1.0) - a.x * (vec3(1.0) - ci);
+    vec3 fm = vec3(1.0) - a.y * (vec3(1.0) - mi);
+    vec3 fy = vec3(1.0) - a.z * (vec3(1.0) - yi);
+    vec3 r = fc * fm * fy;
+    vec3 gr = vec3(r.r * (1.0 - ci.r) / max(fc.r, 1e-3), r.g * (1.0 - mi.g) / max(fm.g, 1e-3), r.b * (1.0 - yi.b) / max(fy.b, 1e-3));
+    a = clamp(a + (r - t) / max(gr, vec3(1e-3)), vec3(0.0), vec3(1.0));
+  }
+  float mono = clamp((1.0 - dot(v, vec3(0.2126, 0.7152, 0.0722))) / 0.987, 0.0, 1.0);
+  return vec4(a * color, mix(mono, k, color));
+}
+
+vec3 halftonePath(vec2 srcP, vec2 pf, vec2 imgLocal) {
+  uint seed = uint(u.c.w);
+  vec4 rect = u.imgRect;
+  float cellPx = u.q.x * 0.004 * max(rect.z, rect.w);
+  float fade = smoothstep(2.5, 5.0, cellPx);
+  float shift = min(u.q.z * 0.6 * cellPx, 40.0);
+  vec4 angles = vec4(0.2618, 1.3090, 0.0, 0.7854);
+  vec3 inkLin[4] = vec3[4](vec3(0.02, 0.33, 0.76), vec3(0.76, 0.03, 0.23), vec3(0.95, 0.79, 0.03), vec3(0.013, 0.013, 0.016));
+  float gain = u.q.w;
+
+  vec3 paper = mix(vec3(0.92, 0.90, 0.84), vec3(0.86, 0.79, 0.62), u.f.w);
+  paper += valueNoise(pf * vec2(900.0, 300.0), seed + 131u) * 0.01 + valueNoise(pf * 2600.0, seed + 133u) * 0.008;
+  vec3 col = srgbToLinear(clamp(paper, vec3(0.0), vec3(1.0)));
+
+  for (int i = 0; i < 4; i++) {
+    if (i < 3 && u.q.y <= 0.0) continue;
+    float a = hash01(ivec2(i, 17), seed) * 6.2831853;
+    vec2 off = vec2(cos(a), sin(a)) * shift;
+    vec3 v = clamp(srcAt(srcP - off) * u.d.w, vec3(0.0), vec3(1.0));
+    vec4 cmyk = htCmyk(v, u.q.y);
+    float area = cmyk[i];
+    area = clamp(area + gain * 0.6 * area * (1.0 - area), 0.0, 1.0);
+    float ink = mix(area, htScreen(imgLocal - off, angles[i], cellPx, area), fade);
+    float dens = 0.88 + 0.12 * (valueNoise(pf * 300.0 + float(i) * 7.0, seed + 137u) * 0.5 + 0.5);
+    col *= mix(vec3(1.0), inkLin[i], clamp(ink * dens, 0.0, 1.0));
+  }
+  return clamp(linearToSrgb(col), vec3(0.0), vec3(1.0));
+}
+
 vec3 plateFrame(vec2 gpx) {
   vec2 outDims = u.a.zw;
   vec2 pfo = gpx / max(outDims.x, outDims.y);
@@ -637,6 +700,7 @@ vec4 finalPass(vec4 pos) {
     vec3 res;
     if (fx == FX_VHS || fx == FX_CRT) res = vhsPath(uvImg, gpx);
     else if (fx == FX_CCD) res = ccdPath(uvImg);
+    else if (fx == FX_HALFTONE) res = halftonePath(srcP, pf, imgLocal);
     else if (fx == FX_TINTYPE) res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     else res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);
     vec3 o = linearToSrgb(srcAt(srcP));

@@ -33,6 +33,10 @@ export interface Params {
   mask: number;         // tele de tubo: franjas de fósforo de colores
   crtGlow: number;      // tele de tubo: brillo del fósforo
   gate: number;         // Super 8: orillas de la ventanilla del proyector y un pelo
+  dot: number;          // semitono: tamaño del punto
+  inkColor: number;     // semitono: 0 solo tinta negra, 1 cuatro tintas
+  misreg: number;       // semitono: planchas corridas
+  dotGain: number;      // semitono: tinta que se corre en el papel
 }
 
 export type ParamKey = keyof Params;
@@ -106,6 +110,11 @@ const S = {
   collodion: { key: 'chemistry', label: 'Colodión disparejo', min: 0, max: 1, step: 0.01, format: pct },
   plateEdge: { key: 'gate', label: 'Orillas de la placa', min: 0, max: 1, step: 0.01, format: pct },
   rust: { key: 'tone', label: 'Años y óxido', min: 0, max: 1, step: 0.01, format: pct },
+  dot: { key: 'dot', label: 'Tamaño del punto', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  inkColor: { key: 'inkColor', label: 'Color', min: 0, max: 1, step: 0.01, format: pct },
+  misreg: { key: 'misreg', label: 'Registro corrido', min: 0, max: 1, step: 0.01, format: pct },
+  dotGain: { key: 'dotGain', label: 'Tinta corrida', min: 0, max: 1, step: 0.01, format: pct },
+  paperAge: { key: 'tone', label: 'Papel amarillento', min: 0, max: 1, step: 0.01, format: pct },
   gate: { key: 'gate', label: 'Ventanilla del proyector', min: 0, max: 1, step: 0.01, format: pct },
   generation: { key: 'generation', label: 'Copia de copia', min: 1, max: 4, step: 1, format: (v) => (v <= 1 ? 'original' : `${Math.round(v)}.ª generación`) },
 } satisfies Record<string, SliderDef>;
@@ -119,6 +128,7 @@ export const BASE: Params = {
   quality: 70, aberration: 0, chemistry: 0.5, showDate: 1, leak: 0, dust: 0, border: 0,
   composite: 0, wear: 0, generation: 1, osd: 1, ratio43: 0,
   crt: 0, curvature: 0.5, scanlines: 0.7, mask: 0.6, crtGlow: 0.5, gate: 0,
+  dot: 1, inkColor: 1, misreg: 0.3, dotGain: 0.3,
 };
 
 /** Ajustes de película comunes: fugas de luz, polvo y años. */
@@ -175,6 +185,13 @@ export const EFFECTS: EffectDef[] = [
     sliders: [S.intensity, S.exposure, S.lens, S.vignette, S.collodion, S.plateEdge, S.rust, S.dust],
     defaults: { softness: 0.6, vignette: 0.7, chemistry: 0.5, gate: 0.5, tone: 0.3, dust: 0.4, border: 1 },
     hasDate: false, aux: 'film', canBorder: true, plate: true,
+  },
+  {
+    id: 15, name: 'Semitono', family: 'Imprenta',
+    description: 'Impresión de diario o revista con trama de puntos: cuatro tintas en ángulos distintos, o solo negro como en el diario, con planchas algo corridas, tinta que se esparce y papel que amarillea.',
+    sliders: [S.intensity, S.exposure, S.dot, S.inkColor, S.misreg, S.dotGain, S.paperAge],
+    defaults: { tone: 0.3 },
+    hasDate: false, aux: 'film',
   },
   {
     id: 12, name: 'Foto impresa', family: 'Papel',

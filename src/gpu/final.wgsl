@@ -24,6 +24,7 @@ const FX_CRT: u32 = 11u;
 const FX_PRINT: u32 = 12u;
 const FX_SUPER8: u32 = 13u;
 const FX_TINTYPE: u32 = 14u;
+const FX_HALFTONE: u32 = 15u;
 
 // Lee la fuente con interpolación bilineal. p: píxel de fuente (centro = .5) en la escala del render.
 fn srcAt(p: vec2f) -> vec3f {
@@ -537,6 +538,74 @@ fn tintypePath(srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLocal: vec
   return clamp(v, vec3f(0.0), vec3f(1.0));
 }
 
+// Semitono: una plancha de puntos. Devuelve cuánta tinta cae en este píxel (0 a 1).
+fn htScreen(p: vec2f, ang: f32, cellPx: f32, area: f32) -> f32 {
+  let ca = cos(ang); let sa = sin(ang);
+  let q = vec2f(ca * p.x + sa * p.y, -sa * p.x + ca * p.y) / cellPx;
+  let s = 0.5 - 0.25 * (cos(6.2831853 * q.x) + cos(6.2831853 * q.y));
+  // Umbral que hace que la parte entintada de la celda sea igual a la cobertura pedida.
+  let x = 1.0 - 2.0 * area;
+  let t = 0.5 - 0.5 * sign(x) * pow(abs(x), 1.5625);
+  let aa = 1.2 / cellPx;
+  let ink = 1.0 - smoothstep(t - aa, t + aa, s);
+  return max(ink * smoothstep(0.0, aa, area), smoothstep(1.0 - aa, 1.0, area));
+}
+
+// Cobertura de cada tinta (cian, magenta, amarillo, negro) para un color en luz lineal:
+// la vista promedia la luz que refleja cada punto, así que la cobertura se calcula en lineal.
+fn htCmyk(v: vec3f, color: f32) -> vec4f {
+  let ci = vec3f(0.02, 0.33, 0.76);
+  let mi = vec3f(0.76, 0.03, 0.23);
+  let yi = vec3f(0.95, 0.79, 0.03);
+  // Negro solo en los tonos oscuros (reemplaza parte de las tres tintas de color).
+  let dark = 1.0 - pow(max(v.r, max(v.g, v.b)), 1.0 / 2.2);
+  let k = smoothstep(0.5, 1.0, dark) * 0.9;
+  let t = clamp(v / (1.0 - k * 0.987), vec3f(0.0), vec3f(1.0));
+  // Coberturas que, mezcladas como luz, dan el color pedido (las tintas reales no son puras).
+  var a = clamp(vec3f(1.0) - t, vec3f(0.0), vec3f(1.0));
+  for (var i = 0; i < 5; i++) {
+    let fc = vec3f(1.0) - a.x * (vec3f(1.0) - ci);
+    let fm = vec3f(1.0) - a.y * (vec3f(1.0) - mi);
+    let fy = vec3f(1.0) - a.z * (vec3f(1.0) - yi);
+    let r = fc * fm * fy;
+    let gr = vec3f(r.r * (1.0 - ci.r) / max(fc.r, 1e-3), r.g * (1.0 - mi.g) / max(fm.g, 1e-3), r.b * (1.0 - yi.b) / max(fy.b, 1e-3));
+    a = clamp(a + (r - t) / max(gr, vec3f(1e-3)), vec3f(0.0), vec3f(1.0));
+  }
+  let mono = clamp((1.0 - dot(v, vec3f(0.2126, 0.7152, 0.0722))) / 0.987, 0.0, 1.0);
+  return vec4f(a * color, mix(mono, k, color));
+}
+
+fn halftonePath(srcP: vec2f, pf: vec2f, imgLocal: vec2f) -> vec3f {
+  let seed = u32(u.c.w);
+  let rect = u.imgRect;
+  let cellPx = u.q.x * 0.004 * max(rect.z, rect.w);
+  // Con puntos de menos de ~3 píxeles (miniaturas, vista chica) se pasa a tono continuo
+  // para no producir moiré.
+  let fade = smoothstep(2.5, 5.0, cellPx);
+  let shift = min(u.q.z * 0.6 * cellPx, 40.0);
+  let angles = vec4f(0.2618, 1.3090, 0.0, 0.7854);   // 15°, 75°, 0°, 45°
+  var inkLin = array<vec3f, 4>(vec3f(0.02, 0.33, 0.76), vec3f(0.76, 0.03, 0.23), vec3f(0.95, 0.79, 0.03), vec3f(0.013, 0.013, 0.016));
+  let gain = u.q.w;
+
+  var paper = mix(vec3f(0.92, 0.90, 0.84), vec3f(0.86, 0.79, 0.62), u.f.w);
+  paper += valueNoise(pf * vec2f(900.0, 300.0), seed + 131u) * 0.01 + valueNoise(pf * 2600.0, seed + 133u) * 0.008;
+  var col = srgbToLinear(clamp(paper, vec3f(0.0), vec3f(1.0)));
+
+  for (var i = 0; i < 4; i++) {
+    if (i < 3 && u.q.y <= 0.0) { continue; }
+    let a = hash01(vec2i(i, 17), seed) * 6.2831853;
+    let off = vec2f(cos(a), sin(a)) * shift;
+    let v = clamp(srcAt(srcP - off) * u.d.w, vec3f(0.0), vec3f(1.0));
+    let cmyk = htCmyk(v, u.q.y);
+    var area = cmyk[i];
+    area = clamp(area + gain * 0.6 * area * (1.0 - area), 0.0, 1.0);
+    let ink = mix(area, htScreen(imgLocal - off, angles[i], cellPx, area), fade);
+    let dens = 0.88 + 0.12 * (valueNoise(pf * 300.0 + f32(i) * 7.0, seed + 137u) * 0.5 + 0.5);
+    col *= mix(vec3f(1.0), inkLin[i], clamp(ink * dens, 0.0, 1.0));
+  }
+  return clamp(linearToSrgb(col), vec3f(0.0), vec3f(1.0));
+}
+
 // Placa de hierro alrededor de la imagen: laca negra con brillo leve, rayas finas y óxido.
 fn plateFrame(gpx: vec2f) -> vec3f {
   let outDims = u.a.zw;
@@ -738,6 +807,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       res = vhsPath(uvImg, gpx);
     } else if (fx == FX_CCD) {
       res = ccdPath(uvImg);
+    } else if (fx == FX_HALFTONE) {
+      res = halftonePath(srcP, pf, imgLocal);
     } else if (fx == FX_TINTYPE) {
       res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     } else {

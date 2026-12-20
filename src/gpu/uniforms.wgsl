@@ -14,6 +14,7 @@ struct U {
   m: vec4f,        // VHS: señal compuesta, cinta gastada, generación, texto en pantalla
   n: vec4f,        // tele de tubo: activa, curvatura, líneas de barrido, máscara de fósforo
   o: vec4f,        // orillas (Super 8 y ferrotipo), borde de 8 mm, placa de metal, libre
+  q: vec4f,        // semitono: tamaño del punto, color, registro corrido, tinta corrida
 }
 
 @group(0) @binding(0) var<uniform> u: U;
