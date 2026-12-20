@@ -45,12 +45,15 @@ fn vhsPrep(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       for (var i = 0u; i < 3u; i++) {
         d = min(d, glyphDist(pTop - vec2f(0.95 + f32(i) * 0.82, 0.0), rec[i], 0.0, true));
       }
-      let hh = (seed * 37u) % 12u + 1u;
-      let mm = (seed * 11u + 7u) % 60u;
+      // La hora sale de la semilla del primer cuadro, así no salta en un video.
+      let bseed = u32(u.t.y);
+      let hh = (bseed * 37u) % 12u + 1u;
+      let mm = ((bseed * 11u + 7u) + u32(u.t.x / 60.0)) % 60u;
       let pT = (pos.xy - vec2f(dims.x * 0.93 - 3.3 * ch, dims.y * 0.075)) / ch;
       d = min(d, glyphDist(pT, digitMask(hh / 10u), 0.0, true));
       d = min(d, glyphDist(pT - vec2f(0.78, 0.0), digitMask(hh % 10u), 0.0, true));
-      d = min(d, colonDist(pT - vec2f(1.42, 0.0)));
+      // En movimiento, los dos puntos parpadean cada medio segundo.
+      if (u.t.z < 0.5 || fract(u.t.x) < 0.5) { d = min(d, colonDist(pT - vec2f(1.42, 0.0))); }
       d = min(d, glyphDist(pT - vec2f(1.7, 0.0), digitMask(mm / 10u), 0.0, true));
       d = min(d, glyphDist(pT - vec2f(2.48, 0.0), digitMask(mm % 10u), 0.0, true));
     }
@@ -110,7 +113,8 @@ fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     off += wear * (14.0 + 8.0 * valueNoise(vec2f(yf * 0.2, 1.0), seed + 21u)) * sc * t * t;
   }
   // Banda de tracking: líneas desplazadas y con ruido cerca del borde inferior.
-  let bandY = dims.y * (0.80 + 0.08 * hash01(vec2i(7, 7), seed));
+  // La banda de tracking sube despacio por la pantalla cuando hay movimiento.
+  let bandY = dims.y * fract(0.80 + 0.08 * hash01(vec2i(7, 7), u32(u.t.y)) - 0.06 * u.t.x);
   let band = exp(-pow((yf - bandY) / (dims.y * 0.018), 2.0)) * u.g.z;
   off += band * (5.0 + 12.0 * hash01(vec2i(3, yi), seed)) * sc;
   // Cambio de cabezal en las últimas líneas.

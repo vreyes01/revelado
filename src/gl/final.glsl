@@ -625,6 +625,7 @@ vec3 crtDisplay(vec2 uvImg, vec2 gpx) {
   float mfade = clamp((triad - 2.5) / 1.5, 0.0, 1.0) * u.n.w;
   c *= mix(vec3(1.0), w, mfade);
 
+  if (u.t.z > 0.5) c *= 1.0 + 0.035 * exp(-pow((fract(uv.y + u.t.x * 0.25) - 0.5) / 0.12, 2.0));
   c = pow(max(c, vec3(0.0)), vec3(1.08));
   float r2 = dot(d0, d0) * 0.5;
   c *= 1.0 - 0.18 * r2;

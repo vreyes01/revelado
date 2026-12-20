@@ -15,6 +15,7 @@ struct U {
   n: vec4f,        // tele de tubo: activa, curvatura, líneas de barrido, máscara de fósforo
   o: vec4f,        // orillas (Super 8 y ferrotipo), borde de 8 mm, placa de metal, tintas de la risografía
   q: vec4f,        // semitono: tamaño del punto, color, registro corrido, tinta corrida
+  t: vec4f,        // movimiento: segundos, semilla del primer cuadro, animado (0 o 1), libre
 }
 
 @group(0) @binding(0) var<uniform> u: U;

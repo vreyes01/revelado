@@ -35,12 +35,13 @@ vec4 vhsPrep(vec4 pos) {
       for (uint i = 0u; i < 3u; i++) {
         d = min(d, glyphDist(pTop - vec2(0.95 + float(i) * 0.82, 0.0), rec[i], 0.0, true));
       }
-      uint hh = (seed * 37u) % 12u + 1u;
-      uint mm = (seed * 11u + 7u) % 60u;
+      uint bseed = uint(u.t.y);
+      uint hh = (bseed * 37u) % 12u + 1u;
+      uint mm = ((bseed * 11u + 7u) + uint(u.t.x / 60.0)) % 60u;
       vec2 pT = (pos.xy - vec2(dims.x * 0.93 - 3.3 * ch, dims.y * 0.075)) / ch;
       d = min(d, glyphDist(pT, digitMask(hh / 10u), 0.0, true));
       d = min(d, glyphDist(pT - vec2(0.78, 0.0), digitMask(hh % 10u), 0.0, true));
-      d = min(d, colonDist(pT - vec2(1.42, 0.0)));
+      if (u.t.z < 0.5 || fract(u.t.x) < 0.5) d = min(d, colonDist(pT - vec2(1.42, 0.0)));
       d = min(d, glyphDist(pT - vec2(1.7, 0.0), digitMask(mm / 10u), 0.0, true));
       d = min(d, glyphDist(pT - vec2(2.48, 0.0), digitMask(mm % 10u), 0.0, true));
     }
@@ -92,7 +93,7 @@ vec4 vhsLine(vec4 pos) {
     float t = 1.0 - yf / topBand;
     off += wear * (14.0 + 8.0 * valueNoise(vec2(yf * 0.2, 1.0), seed + 21u)) * sc * t * t;
   }
-  float bandY = dims.y * (0.80 + 0.08 * hash01(ivec2(7, 7), seed));
+  float bandY = dims.y * fract(0.80 + 0.08 * hash01(ivec2(7, 7), uint(u.t.y)) - 0.06 * u.t.x);
   float band = exp(-pow((yf - bandY) / (dims.y * 0.018), 2.0)) * u.g.z;
   off += band * (5.0 + 12.0 * hash01(ivec2(3, yi), seed)) * sc;
   float hs = smoothstep(dims.y * 0.975, dims.y, yf) * (u.d.x > 10.5 ? 0.0 : 1.0);

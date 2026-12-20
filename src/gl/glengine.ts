@@ -36,7 +36,7 @@ precision highp sampler2D;
 out vec4 fragOut;
 `;
 
-const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k', 'm', 'n', 'o', 'q'];
+const U_FIELDS = ['a', 'imgRect', 'b', 'c', 'd', 'e', 'f', 'g', 'date', 'h', 'k', 'm', 'n', 'o', 'q', 't'];
 
 export class GLEngine extends BaseEngine {
   readonly kind = 'webgl2' as const;

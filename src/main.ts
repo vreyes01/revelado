@@ -2,6 +2,7 @@ import './style.css';
 import { Engine } from './gpu/engine';
 import { GLEngine } from './gl/glengine';
 import { type BaseEngine, type Extra, type Source } from './backend';
+import { CLIP, exportClip, motionExtra, videoType } from './motion';
 import { CRT_SLIDERS, EFFECTS, defaultsFor, geometry, type EffectDef, type Params } from './effects';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,6 +29,13 @@ const borderBox = $<HTMLInputElement>('border');
 const borderLabel = $('borderText');
 const crtBox = $<HTMLInputElement>('crt');
 const crtLabel = $('crtLabel');
+const motionRow = $('motionRow');
+const animateBox = $<HTMLInputElement>('animate');
+const clipVideoBtn = $<HTMLButtonElement>('clipVideo');
+const clipGifBtn = $<HTMLButtonElement>('clipGif');
+// Vista en movimiento (solo efectos de video): tiempo de inicio de la animación.
+let animT0 = 0;
+let animTimer = 0;
 
 // Cada efecto guarda sus propios ajustes.
 const params: Record<number, Params> = Object.fromEntries(EFFECTS.map((fx) => [fx.id, defaultsFor(fx)]));
@@ -155,6 +163,7 @@ function buildControls() {
   borderBox.checked = p.border > 0.5;
   borderLabel.textContent = current.printFrame ? 'Margen de papel blanco' : current.super8 ? 'Borde de película Super 8' : current.plate ? 'Placa de metal' : 'Borde de película de 35 mm';
   vhsRow.hidden = current.aux !== 'vhs';
+  motionRow.hidden = current.aux !== 'vhs';
   // La tele de tubo no tiene texto de cinta ni opción de verse en otra tele.
   osdSel.hidden = current.id !== 3;
   crtLabel.hidden = current.id !== 3;
@@ -192,19 +201,28 @@ function setCanvasPixels(w: number, h: number) {
   if (canvas.height !== h) canvas.height = h;
 }
 
+function animating() {
+  return animateBox.checked && current.aux === 'vhs' && !busy;
+}
+
 function draw() {
   if (!engine || !viewCtx || !fullBitmap) return;
   const p = params[current.id];
   const t0 = performance.now();
+  // En movimiento: ruido nuevo en cada cuadro y unos 20 cuadros por segundo en la vista.
+  const moving = animating();
+  const x = moving ? motionExtra(extra, (t0 - animT0) / 1000) : extra;
+  clearTimeout(animTimer);
+  if (moving) animTimer = window.setTimeout(requestFrame, 50);
   if (loupe && loupeTex) {
-    engine.render(viewCtx, current, p, extra, loupeTex, 1, loupe.src, loupe.out);
+    engine.render(viewCtx, current, p, x, loupeTex, 1, loupe.src, loupe.out);
   } else if (previewTex) {
     const [OW, OH] = engine.outputSize(current, p);
     const useDraft = interactive && draftTex !== null;
     const tex = useDraft ? draftTex! : previewTex;
     const sc = useDraft ? draftScale : previewScale;
     setCanvasPixels(Math.max(1, Math.round(OW * sc)), Math.max(1, Math.round(OH * sc)));
-    engine.render(viewCtx, current, p, extra, tex, sc);
+    engine.render(viewCtx, current, p, x, tex, sc);
   }
   if (debug) {
     engine.finish().then(() => {
@@ -432,6 +450,38 @@ async function doExport() {
   }
 }
 
+async function doClip(kind: 'video' | 'gif') {
+  if (!engine || busy || !fullBitmap) return;
+  busy = true;
+  exportBtn.disabled = clipVideoBtn.disabled = clipGifBtn.disabled = true;
+  progress.hidden = false;
+  bar.style.width = '0%';
+  const cfg = CLIP[kind];
+  setStatus(kind === 'video'
+    ? `Grabando ${cfg.seconds} s de video en tiempo real…`
+    : `Preparando un GIF de ${cfg.seconds} s…`);
+  try {
+    const { blob, ext } = await exportClip(engine, current, params[current.id], extra, fullBitmap, kind,
+      (f) => { bar.style.width = `${Math.round(f * 100)}%`; });
+    const slug = current.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${fileName}-${slug}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    setStatus(`Listo: ${ext.toUpperCase()} de ${(blob.size / 1e6).toFixed(1)} MB.`);
+  } catch (e) {
+    console.error(e);
+    setStatus(`No se pudo exportar: ${(e as Error).message}`, 'error');
+  } finally {
+    busy = false;
+    exportBtn.disabled = clipGifBtn.disabled = false;
+    clipVideoBtn.disabled = !videoType();
+    setTimeout(() => { progress.hidden = true; }, 600);
+    requestFrame();
+  }
+}
+
 async function init() {
   initDate();
   buildGallery();
@@ -486,6 +536,13 @@ async function init() {
     });
   }
   $('clearImg').addEventListener('click', clearImage);
+  animateBox.addEventListener('change', () => { animT0 = performance.now(); requestFrame(); });
+  clipVideoBtn.addEventListener('click', () => doClip('video'));
+  clipGifBtn.addEventListener('click', () => doClip('gif'));
+  if (!videoType()) {
+    clipVideoBtn.disabled = true;
+    clipVideoBtn.title = 'Este navegador no puede grabar video';
+  }
   const stage = $('stage');
   stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('over'); });
   stage.addEventListener('dragleave', () => stage.classList.remove('over'));

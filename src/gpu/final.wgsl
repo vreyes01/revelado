@@ -457,6 +457,10 @@ fn crtDisplay(uvImg: vec2f, gpx: vec2f) -> vec3f {
   let mfade = clamp((triad - 2.5) / 1.5, 0.0, 1.0) * u.n.w;
   c *= mix(vec3f(1.0), w, mfade);
 
+  // En movimiento, una franja más clara sube despacio (interferencia de la corriente).
+  if (u.t.z > 0.5) {
+    c *= 1.0 + 0.035 * exp(-pow((fract(uv.y + u.t.x * 0.25) - 0.5) / 0.12, 2.0));
+  }
   // Gamma algo más dura del tubo y viñeta leve.
   c = pow(max(c, vec3f(0.0)), vec3f(1.08));
   let r2 = dot(d0, d0) * 0.5;

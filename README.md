@@ -47,6 +47,10 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
 - Galería con miniaturas de la propia foto, comparación antes/después y lupa al 100 % (clic en la foto).
 - Exporta a **resolución completa** en JPEG, PNG o WebP, procesando por mosaicos de 2048 px.
 
+- **En movimiento (VHS y Tele de tubo):** la vista puede animarse (ruido nuevo en cada cuadro, banda de tracking
+  que sube, reloj con los dos puntos que parpadean, franja de interferencia en la tele) y se puede exportar un
+  video de 4 s a 720 líneas (MP4 o WebM, según lo que grabe el navegador) o un GIF de 2 s a 360 líneas.
+
 ## Cómo está hecho
 
 - TypeScript + Vite, sin frameworks.
