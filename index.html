@@ -42,7 +42,7 @@
                 </label>
                 <button type="button" class="btn on-gray" id="sample">Probar con el gato</button>
               </div>
-              <p>También puedes arrastrarla hasta aquí. Se procesa en tu equipo y no se sube a ningún lado.</p>
+              <p><span class="mouse">También puedes arrastrarla hasta aquí.</span> Se procesa en tu equipo y no se sube a ningún lado.</p>
               <div class="caption"><h2 id="captionName"></h2><p id="captionDesc"></p></div>
             </div>
           </div>
@@ -55,6 +55,11 @@
         </div>
         <p class="status" id="status" role="status">Preparando la tarjeta gráfica…</p>
         <div class="debug" id="debug" hidden></div>
+      </section>
+
+      <section class="sheet" aria-label="Efectos">
+        <div class="tabs" id="tabs"></div>
+        <div class="strip" id="gallery"></div>
       </section>
 
       <aside class="panel" id="panel" aria-label="Ajustes">
@@ -115,11 +120,6 @@
           <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
         </div>
       </aside>
-
-      <section class="sheet" aria-label="Efectos">
-        <div class="tabs" id="tabs"></div>
-        <div class="strip" id="gallery"></div>
-      </section>
     </main>
 
     <dialog id="installHelp" aria-labelledby="installTitle">

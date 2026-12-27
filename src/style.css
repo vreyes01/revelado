@@ -142,6 +142,7 @@ input[type='range'] {
 input[type='range']::-webkit-slider-thumb { appearance: none; width: 10px; height: 20px; border-radius: 2px; background: var(--track); border: 0; }
 input[type='range']::-moz-range-thumb { width: 10px; height: 20px; border-radius: 2px; background: var(--track); border: 0; }
 @media (pointer: coarse) {
+  .mouse { display: none; }
   input[type='range'] { height: 36px; }
   input[type='range']::-webkit-slider-thumb { width: 16px; height: 28px; }
   input[type='range']::-moz-range-thumb { width: 16px; height: 28px; }
@@ -238,7 +239,7 @@ dialog h2 { font-size: 23px; font-weight: 640; font-stretch: 108%; }
   .name { font-size: 19px; }
   .top-actions .btn { padding-inline: 11px; }
   .layout { display: block; }
-  .stage { background: var(--gray); }
+  .stage { background: var(--gray); overflow-x: clip; }
   body[data-foto='si'] .stage { position: sticky; top: 0; z-index: 3; }
   body[data-foto='si'] .table { height: 44dvh; flex: none; margin: 4px 12px 0; }
   .tools { padding-top: 8px; }
@@ -253,7 +254,7 @@ dialog h2 { font-size: 23px; font-weight: 640; font-stretch: 108%; }
   .thumb { height: 70px; }
   .loop { height: 92px; }
   .panel { overflow: visible; }
-  .export.with-photo { padding-bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2; }
+  .export.with-photo { position: static; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
