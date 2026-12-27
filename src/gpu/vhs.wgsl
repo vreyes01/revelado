@@ -23,6 +23,29 @@ fn vhsPrep(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
   let osd = u32(u.m.w + 0.5);
   let seed = u32(u.c.w);
+  if (u.d.x > 20.5) {
+    // Cámara de video con visión nocturna: luz infrarroja propia, ganancia alta y todo verde.
+    let q = (uv - 0.5) * vec2f(dims.x / dims.y, 1.0);
+    var lum = 0.0;
+    for (var i = 0; i < 9; i++) {
+      let o = vec2f(f32(i % 3 - 1), f32(i / 3 - 1)) * 0.0022;
+      lum += dot(textureSampleLevel(src, samp, uvSrc + o, 0.0).rgb, vec3f(0.62, 0.30, 0.08)) / 9.0;
+    }
+    var glow = 0.0;
+    for (var i = 0; i < 12; i++) {
+      let a = f32(i) * 0.5236;
+      let g = textureSampleLevel(src, samp, uvSrc + vec2f(cos(a), sin(a)) * select(0.028, 0.012, i % 2 == 0), 0.0).rgb;
+      glow += smoothstep(0.35, 1.0, luma(g)) / 12.0;
+    }
+    let ir = mix(1.0, 0.12 + 1.5 * exp(-dot(q, q) * 4.2), u.g.x);
+    var g = lum * u.d.w * 2.6 * ir + glow * 0.45;
+    g = pow(g / (g + 0.42), 0.62) * 1.12;
+    let cellN = hashGauss(vec2i(pos.xy / vec2f(1.6, 1.0)), seed + 231u) * 0.6 + valueNoise(pos.xy / 2.6, seed + 233u) * 0.6;
+    g += cellN * 0.075 * u.g.w * (1.15 - 0.6 * g);
+    g *= 1.0 - 0.35 * smoothstep(0.35, 1.05, length(q));
+    g = clamp(g, 0.0, 1.0);
+    v = mix(vec3f(0.02, 0.10, 0.045), vec3f(0.62, 1.0, 0.66), g) * (0.12 + 0.88 * g);
+  }
   if (osd > 0u) {
     let ch = dims.y * 0.052;
     let px = 1.0 / ch;
@@ -184,13 +207,14 @@ fn vhsLine(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let loss = smoothstep(0.55, 0.9, valueNoise(vec2f(0.3, yf * 0.03), seed + 23u) * 0.5 + 0.5) * wear;
   iq *= 1.0 - loss * 0.8;
   let hue = valueNoise(vec2f(0.7, yf * 0.05), seed + 25u) * 0.25 * wear;
+  if (u.d.x > 20.5) { iq *= 0.8; }
   iq = vec2f(iq.x * cos(hue) - iq.y * sin(hue), iq.x * sin(hue) + iq.y * cos(hue));
 
   // Ruido de cinta: en franjas horizontales, más marcado en el color y en cada copia.
   let nAmt = noise * (1.0 + 0.5 * gen);
   Y += (valueNoise(vec2f(pos.x / (3.0 * sc), yf), seed + 7u) * 0.7 + hashGauss(vec2i(pos.xy), seed + 9u) * 0.4) * 0.022 * nAmt;
   iq += vec2f(valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 11u),
-              valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * nAmt;
+              valueNoise(vec2f(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * nAmt * select(1.0, 0.25, u.d.x > 20.5);
   Y += band * hashGauss(vec2i(pos.xy), seed + 15u) * 0.25;
   Y += hs * hashGauss(vec2i(pos.xy), seed + 19u) * 0.15;
 

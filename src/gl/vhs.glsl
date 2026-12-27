@@ -15,6 +15,29 @@ vec4 vhsPrep(vec4 pos) {
 
   uint osd = uint(u.m.w + 0.5);
   uint seed = uint(u.c.w);
+  if (u.d.x > 20.5) {
+    // Cámara de video con visión nocturna: luz infrarroja propia, ganancia alta y todo verde.
+    vec2 q = (uv - 0.5) * vec2(dims.x / dims.y, 1.0);
+    float lum = 0.0;
+    for (int i = 0; i < 9; i++) {
+      vec2 o = vec2(float(i % 3 - 1), float(i / 3 - 1)) * 0.0022;
+      lum += dot(textureLod(src, uvSrc + o, 0.0).rgb, vec3(0.62, 0.30, 0.08)) / 9.0;
+    }
+    float glow = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.5236;
+      vec3 g = textureLod(src, uvSrc + vec2(cos(a), sin(a)) * (i % 2 == 0 ? 0.012 : 0.028), 0.0).rgb;
+      glow += smoothstep(0.35, 1.0, luma(g)) / 12.0;
+    }
+    float ir = mix(1.0, 0.12 + 1.5 * exp(-dot(q, q) * 4.2), u.g.x);
+    float g = lum * u.d.w * 2.6 * ir + glow * 0.45;
+    g = pow(g / (g + 0.42), 0.62) * 1.12;
+    float cellN = hashGauss(ivec2(pos.xy / vec2(1.6, 1.0)), seed + 231u) * 0.6 + valueNoise(pos.xy / 2.6, seed + 233u) * 0.6;
+    g += cellN * 0.075 * u.g.w * (1.15 - 0.6 * g);
+    g *= 1.0 - 0.35 * smoothstep(0.35, 1.05, length(q));
+    g = clamp(g, 0.0, 1.0);
+    v = mix(vec3(0.02, 0.10, 0.045), vec3(0.62, 1.0, 0.66), g) * (0.12 + 0.88 * g);
+  }
   if (osd > 0u) {
     float ch = dims.y * 0.052;
     float px = 1.0 / ch;
@@ -154,12 +177,13 @@ vec4 vhsLine(vec4 pos) {
   float loss = smoothstep(0.55, 0.9, valueNoise(vec2(0.3, yf * 0.03), seed + 23u) * 0.5 + 0.5) * wear;
   iq *= 1.0 - loss * 0.8;
   float hue = valueNoise(vec2(0.7, yf * 0.05), seed + 25u) * 0.25 * wear;
+  if (u.d.x > 20.5) iq *= 0.8;
   iq = vec2(iq.x * cos(hue) - iq.y * sin(hue), iq.x * sin(hue) + iq.y * cos(hue));
 
   float nAmt = noiseAmt * (1.0 + 0.5 * gen);
   Y += (valueNoise(vec2(pos.x / (3.0 * sc), yf), seed + 7u) * 0.7 + hashGauss(ivec2(pos.xy), seed + 9u) * 0.4) * 0.022 * nAmt;
   iq += vec2(valueNoise(vec2(pos.x / (40.0 * sc), yf * 0.5), seed + 11u),
-             valueNoise(vec2(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * nAmt;
+             valueNoise(vec2(pos.x / (40.0 * sc), yf * 0.5), seed + 13u)) * 0.022 * nAmt * (u.d.x > 20.5 ? 0.25 : 1.0);
   Y += band * hashGauss(ivec2(pos.xy), seed + 15u) * 0.25;
   Y += hs * hashGauss(ivec2(pos.xy), seed + 19u) * 0.15;
 

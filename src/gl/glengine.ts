@@ -8,7 +8,7 @@ import finalGlsl from './final.glsl?raw';
 import { type EffectDef, type Params } from '../effects';
 import {
   BaseEngine, type Extra, type Source, fit, camSize, videoSize,
-  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, TILE, MARGIN,
+  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, STREAK_LEN,
 } from '../backend';
 
 /**
@@ -45,6 +45,7 @@ export class GLEngine extends BaseEngine {
   private canvas: HTMLCanvasElement;
   private progs: Record<string, WebGLProgram> = {};
   private tex: Record<string, GLTex> = {};
+  private finalSrc: string;
   private dummy: GLTex;
   private thumbOut: GLTex | null = null;
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -63,7 +64,7 @@ export class GLEngine extends BaseEngine {
       final: commonGlsl + uniformsGlsl + textGlsl + finalGlsl,
     };
     const entries: Array<[string, string, string]> = [
-      ['threshold', 'glow', 'threshold'], ['blur', 'glow', 'blur'], ['copy', 'glow', 'copyPass'],
+      ['threshold', 'glow', 'threshold'], ['blur', 'glow', 'blur'], ['copy', 'glow', 'copyPass'], ['streak', 'glow', 'streak'],
       ['vhsPrep', 'vhs', 'vhsPrep'], ['vhsLine', 'vhs', 'vhsLine'],
       ['ccdSensor', 'ccd', 'ccdSensor'], ['ccdYcc', 'ccd', 'ccdYcc'], ['dctRows', 'ccd', 'dctRows'],
       ['dctColsQuant', 'ccd', 'dctColsQuant'], ['idctCols', 'ccd', 'idctCols'], ['idctRows', 'ccd', 'idctRows'],
@@ -72,8 +73,8 @@ export class GLEngine extends BaseEngine {
       this.progs[name] = this.program(name, mods[mod] + `\nvoid main() { fragOut = ${fn}(vec4(gl_FragCoord.xy, 0.0, 1.0)); }\n`);
     }
     // El pase final puede dibujar directo al canvas, cuyo origen está abajo: se invierte y.
-    this.progs.final = this.program('final', mods.final +
-      '\nuniform vec2 flipY;\nvoid main() { vec4 pos = vec4(gl_FragCoord.xy, 0.0, 1.0); if (flipY.x > 0.5) pos.y = flipY.y - pos.y; fragOut = finalPass(pos); }\n');
+    this.finalSrc = mods.final +
+      '\nuniform vec2 flipY;\nvoid main() { vec4 pos = vec4(gl_FragCoord.xy, 0.0, 1.0); if (flipY.x > 0.5) pos.y = flipY.y - pos.y; fragOut = finalPass(pos); }\n';
     this.dummy = this.makeTex(1, 1, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, false);
     // Si el navegador dibuja sin la tarjeta (SwiftShader u otro software), todo va mucho más lento.
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -117,6 +118,16 @@ export class GLEngine extends BaseEngine {
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`${label}: ${gl.getProgramInfoLog(prog)}`);
     return prog;
+  }
+
+  /**
+   * Pase final de un efecto. Cada efecto tiene su propio programa, con el número fijo: el
+   * compilador descarta el código de los demás y la tarjeta trabaja mucho menos por píxel.
+   * Se compila la primera vez que se usa.
+   */
+  private finalProg(fx: EffectDef): WebGLProgram {
+    const name = `final${fx.id}`;
+    return (this.progs[name] ??= this.program(name, `#define FX_ID ${fx.id}\n${this.finalSrc}`));
   }
 
   private makeTex(w: number, h: number, internal: number, format: number, type: number, withFbo = true): GLTex {
@@ -220,6 +231,7 @@ export class GLEngine extends BaseEngine {
     this.tex.softA = this.rt(sw, sh); this.tex.softB = this.rt(sw, sh);
     const [bw, bh] = fit(W, H, BLOOM_LONG);
     this.tex.bloomA = this.rt(bw, bh); this.tex.bloomB = this.rt(bw, bh);
+    this.tex.streakA = this.rt(bw, bh); this.tex.streakB = this.rt(bw, bh);
     const [cw, ch] = camSize(W, H);
     const cam = await createImageBitmap(full, { resizeWidth: cw, resizeHeight: ch, resizeQuality: 'high' });
     this.tex.cam = this.makeSource(cam) as GLTex;
@@ -283,7 +295,7 @@ export class GLEngine extends BaseEngine {
   private computeAux(fx: EffectDef, p: Params, x: Extra): GLTex[] {
     const t = this.tex;
     const expo = Math.pow(2, p.exposure);
-    if (fx.aux === 'film') {
+    if (fx.aux === 'film' || fx.aux === 'cine') {
       const L = (tx: GLTex) => Math.max(tx.width, tx.height);
       this.glowPass('threshold', t.small, t.halA, [0, 0, 0, 0.7, expo, 0]);
       this.glowPass('blur', t.halA, t.halB, [1, 0, HAL_SIGMA * L(t.halA), 0, 0, 0]);
@@ -294,6 +306,11 @@ export class GLEngine extends BaseEngine {
       this.glowPass('copy', t.small, t.softA, [0, 0, 0, 0, expo, 1]);
       this.glowPass('blur', t.softA, t.softB, [1, 0, SOFT_SIGMA * L(t.softA), 0, 0, 0]);
       this.glowPass('blur', t.softB, t.softA, [0, 1, SOFT_SIGMA * L(t.softA), 0, 0, 0]);
+      if (fx.aux === 'cine') {
+        this.glowPass('threshold', t.small, t.streakA, [0, 0, 0, 0.8, expo, 0]);
+        this.glowPass('streak', t.streakA, t.streakB, [1, 0, STREAK_LEN * L(t.streakA), 0, 0, 0]);
+        return [t.halA, t.bloomA, t.streakB];
+      }
       return [t.halA, t.bloomA, t.softA];
     }
     const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
@@ -318,9 +335,9 @@ export class GLEngine extends BaseEngine {
     return [t.camB, this.dummy, this.dummy];
   }
 
-  private finalPass(u: Float32Array, src: GLTex, aux: GLTex[], target: GLTex | null, w: number, h: number) {
+  private finalPass(fx: EffectDef, u: Float32Array, src: GLTex, aux: GLTex[], target: GLTex | null, w: number, h: number) {
     const gl = this.gl;
-    const prog = this.progs.final;
+    const prog = this.finalProg(fx);
     gl.useProgram(prog);
     this.setU(prog, u);
     gl.uniform2f(this.loc(prog, 'flipY'), target ? 0 : 1, h);
@@ -338,7 +355,7 @@ export class GLEngine extends BaseEngine {
     const aux = this.prepare(fx, p, x);
     const u = this.uniforms(fx, p, x, { scale, srcOrigin, outOrigin });
     if ((target as { main?: boolean }).main) {
-      this.finalPass(u, src as GLTex, aux, null, this.canvas.width, this.canvas.height);
+      this.finalPass(fx, u, src as GLTex, aux, null, this.canvas.width, this.canvas.height);
       return;
     }
     // Miniatura: se dibuja en un búfer y se copia a su canvas 2D.
@@ -348,7 +365,7 @@ export class GLEngine extends BaseEngine {
       if (this.thumbOut) this.free(this.thumbOut);
       this.thumbOut = this.makeTex(Math.max(w, 256), Math.max(h, 256), gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
     }
-    this.finalPass(u, src as GLTex, aux, this.thumbOut, w, h);
+    this.finalPass(fx, u, src as GLTex, aux, this.thumbOut, w, h);
     const px = new Uint8ClampedArray(w * h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.thumbOut.fbo);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -361,36 +378,29 @@ export class GLEngine extends BaseEngine {
     if (!full) throw new Error('No hay imagen cargada.');
     const gl = this.gl;
     const [OW, OH] = this.outputSize(fx, p);
-    const T = Math.min(TILE, this.maxDim - 2 * MARGIN);
+    const { T, S, tiles } = this.plan(fx, p);
     const out = new OffscreenCanvas(OW, OH);
     const ctx2d = out.getContext('2d');
     if (!ctx2d) throw new Error('No se pudo crear el lienzo de exportación.');
-    const S = T + 2 * MARGIN;
     const outTex = this.makeTex(T, T, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
     const xe: Extra = { ...x, split: 0 };
     let srcTex: GLTex | null = null;
     try {
       const aux = this.prepare(fx, p, xe);
-      const cols = Math.ceil(OW / T), rows = Math.ceil(OH / T);
       let done = 0;
-      for (let ty = 0; ty < rows; ty++) {
-        for (let tx = 0; tx < cols; tx++) {
-          const ox = tx * T, oy = ty * T;
-          const w = Math.min(T, OW - ox), h = Math.min(T, OH - oy);
-          const [sx, sy, sw, sh] = this.sourceRegion(fx, p, ox, oy, w, h);
-          const crop = await createImageBitmap(full, sx, sy, sw, sh);
-          if (srcTex) this.free(srcTex);
-          srcTex = this.makeSource(crop, [S, S]) as GLTex;
-          crop.close();
-          this.finalPass(this.uniforms(fx, p, xe, { scale: 1, srcOrigin: [sx, sy], outOrigin: [ox, oy] }), srcTex, aux, outTex, w, h);
-          const px = new Uint8ClampedArray(w * h * 4);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, outTex.fbo);
-          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          ctx2d.putImageData(new ImageData(px, w, h), ox, oy);
-          onProgress(++done / (cols * rows));
-          await new Promise((r) => setTimeout(r, 0));
-        }
+      for (const { ox, oy, w, h, src: [sx, sy, sw, sh] } of tiles) {
+        const crop = await createImageBitmap(full, sx, sy, sw, sh);
+        if (srcTex) this.free(srcTex);
+        srcTex = this.makeSource(crop, [S, S]) as GLTex;
+        crop.close();
+        this.finalPass(fx, this.uniforms(fx, p, xe, { scale: 1, srcOrigin: [sx, sy], outOrigin: [ox, oy] }), srcTex, aux, outTex, w, h);
+        const px = new Uint8ClampedArray(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, outTex.fbo);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        ctx2d.putImageData(new ImageData(px, w, h), ox, oy);
+        onProgress(++done / tiles.length);
+        await new Promise((r) => setTimeout(r, 0));
       }
     } finally {
       if (srcTex) this.free(srcTex);

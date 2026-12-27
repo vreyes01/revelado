@@ -8,7 +8,7 @@ import finalWgsl from './final.wgsl?raw';
 import { type EffectDef, type Params } from '../effects';
 import {
   BaseEngine, type Extra, type Source, fit, camSize, videoSize,
-  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, TILE, MARGIN, U_BYTES,
+  SMALL_LONG, BLOOM_LONG, HAL_SIGMA, BLOOM_SIGMA, SOFT_SIGMA, STREAK_LEN, U_BYTES,
 } from '../backend';
 
 export type { Extra };
@@ -62,7 +62,7 @@ export class Engine extends BaseEngine {
         fragment: { module, entryPoint: entry, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
       });
-    for (const e of ['threshold', 'blur', 'copy']) this.pipes[e] = mk(glowM, e, 'rgba16float', auxPL);
+    for (const e of ['threshold', 'blur', 'copy', 'streak']) this.pipes[e] = mk(glowM, e, 'rgba16float', auxPL);
     for (const e of ['vhsPrep', 'vhsLine']) this.pipes[e] = mk(vhsM, e, 'rgba16float', auxPL);
     for (const e of ['ccdSensor', 'ccdYcc', 'dctRows', 'dctColsQuant', 'idctCols', 'idctRows']) this.pipes[e] = mk(ccdM, e, 'rgba16float', auxPL);
     this.pipes.finalCanvas = mk(finalM, 'fs', canvasFormat, finalPL);
@@ -71,7 +71,7 @@ export class Engine extends BaseEngine {
     const ub = (size: number) => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.finalU = ub(U_BYTES);
     this.auxU = ub(U_BYTES);
-    this.glowU = Array.from({ length: 9 }, () => ub(32));
+    this.glowU = Array.from({ length: 11 }, () => ub(32));
     this.dummy = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
   }
 
@@ -174,6 +174,7 @@ export class Engine extends BaseEngine {
     this.tex.softA = rt(sw, sh); this.tex.softB = rt(sw, sh);
     const [bw, bh] = fit(W, H, BLOOM_LONG);
     this.tex.bloomA = rt(bw, bh); this.tex.bloomB = rt(bw, bh);
+    this.tex.streakA = rt(bw, bh); this.tex.streakB = rt(bw, bh);
 
     const [cw, ch] = camSize(W, H);
     const cam = await createImageBitmap(full, { resizeWidth: cw, resizeHeight: ch, resizeQuality: 'high' });
@@ -209,7 +210,7 @@ export class Engine extends BaseEngine {
   private computeAux(enc: GPUCommandEncoder, fx: EffectDef, p: Params, x: Extra): GPUTexture[] {
     const t = this.tex;
     const expo = Math.pow(2, p.exposure);
-    if (fx.aux === 'film') {
+    if (fx.aux === 'film' || fx.aux === 'cine') {
       const L = (tx: GPUTexture) => Math.max(tx.width, tx.height);
       const glow: Array<[string, GPUTexture, GPUTexture, number[]]> = [
         ['threshold', t.small, t.halA, [0, 0, 0, 0.7, expo, 0]],
@@ -222,11 +223,17 @@ export class Engine extends BaseEngine {
         ['blur', t.softA, t.softB, [1, 0, SOFT_SIGMA * L(t.softA), 0, 0, 0]],
         ['blur', t.softB, t.softA, [0, 1, SOFT_SIGMA * L(t.softA), 0, 0, 0]],
       ];
+      if (fx.aux === 'cine') {
+        glow.push(
+          ['threshold', t.small, t.streakA, [0, 0, 0, 0.8, expo, 0]],
+          ['streak', t.streakA, t.streakB, [1, 0, STREAK_LEN * L(t.streakA), 0, 0, 0]],
+        );
+      }
       glow.forEach(([pipe, input, output, prm], i) => {
         this.device.queue.writeBuffer(this.glowU[i], 0, new Float32Array([output.width, output.height, ...prm]));
         this.pass(enc, pipe, this.glowU[i], input, output);
       });
-      return [t.halA, t.bloomA, t.softA];
+      return [t.halA, t.bloomA, fx.aux === 'cine' ? t.streakB : t.softA];
     }
     const u = this.uniforms(fx, p, x, { scale: 1, srcOrigin: [0, 0], outOrigin: [0, 0] });
     if (fx.aux === 'vhs') {
@@ -293,12 +300,11 @@ export class Engine extends BaseEngine {
     const full = this.full;
     if (!full) throw new Error('No hay imagen cargada.');
     const [OW, OH] = this.outputSize(fx, p);
-    const T = Math.min(TILE, this.maxDim - 2 * MARGIN);
+    const { T, S, tiles } = this.plan(fx, p);
     const out = new OffscreenCanvas(OW, OH);
     const ctx2d = out.getContext('2d');
     if (!ctx2d) throw new Error('No se pudo crear el lienzo de exportación.');
 
-    const S = T + 2 * MARGIN;
     const srcTex = this.device.createTexture({
       size: [S, S], format: 'rgba8unorm-srgb',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -315,32 +321,26 @@ export class Engine extends BaseEngine {
       const aux = this.prepare(prepEnc, fx, p, xe);
       this.device.queue.submit([prepEnc.finish()]);
 
-      const cols = Math.ceil(OW / T), rows = Math.ceil(OH / T);
       let done = 0;
-      for (let ty = 0; ty < rows; ty++) {
-        for (let tx = 0; tx < cols; tx++) {
-          const ox = tx * T, oy = ty * T;
-          const w = Math.min(T, OW - ox), h = Math.min(T, OH - oy);
-          const [sx, sy, sw, sh] = this.sourceRegion(fx, p, ox, oy, w, h);
-          const crop = await createImageBitmap(full, sx, sy, sw, sh);
-          this.device.queue.copyExternalImageToTexture({ source: crop }, { texture: srcTex }, [sw, sh]);
-          crop.close();
+      for (const { ox, oy, w, h, src: [sx, sy, sw, sh] } of tiles) {
+        const crop = await createImageBitmap(full, sx, sy, sw, sh);
+        this.device.queue.copyExternalImageToTexture({ source: crop }, { texture: srcTex }, [sw, sh]);
+        crop.close();
 
-          this.device.queue.writeBuffer(this.finalU, 0, this.uniforms(fx, p, xe, { scale: 1, srcOrigin: [sx, sy], outOrigin: [ox, oy] }));
-          const enc = this.device.createCommandEncoder();
-          this.finalPass(enc, 'finalExport', srcTex, aux, outTex.createView());
-          const bpr = Math.ceil((w * 4) / 256) * 256;
-          enc.copyTextureToBuffer({ texture: outTex }, { buffer: readBuf, bytesPerRow: bpr }, [w, h]);
-          this.device.queue.submit([enc.finish()]);
+        this.device.queue.writeBuffer(this.finalU, 0, this.uniforms(fx, p, xe, { scale: 1, srcOrigin: [sx, sy], outOrigin: [ox, oy] }));
+        const enc = this.device.createCommandEncoder();
+        this.finalPass(enc, 'finalExport', srcTex, aux, outTex.createView());
+        const bpr = Math.ceil((w * 4) / 256) * 256;
+        enc.copyTextureToBuffer({ texture: outTex }, { buffer: readBuf, bytesPerRow: bpr }, [w, h]);
+        this.device.queue.submit([enc.finish()]);
 
-          await readBuf.mapAsync(GPUMapMode.READ, 0, bpr * h);
-          const m = new Uint8Array(readBuf.getMappedRange(0, bpr * h));
-          const px = new Uint8ClampedArray(w * h * 4);
-          for (let r = 0; r < h; r++) px.set(m.subarray(r * bpr, r * bpr + w * 4), r * w * 4);
-          readBuf.unmap();
-          ctx2d.putImageData(new ImageData(px, w, h), ox, oy);
-          onProgress(++done / (cols * rows));
-        }
+        await readBuf.mapAsync(GPUMapMode.READ, 0, bpr * h);
+        const m = new Uint8Array(readBuf.getMappedRange(0, bpr * h));
+        const px = new Uint8ClampedArray(w * h * 4);
+        for (let r = 0; r < h; r++) px.set(m.subarray(r * bpr, r * bpr + w * 4), r * w * 4);
+        readBuf.unmap();
+        ctx2d.putImageData(new ImageData(px, w, h), ox, oy);
+        onProgress(++done / tiles.length);
       }
     } finally {
       srcTex.destroy();

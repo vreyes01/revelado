@@ -20,6 +20,13 @@ const uint FX_SUPER8 = 13u;
 const uint FX_TINTYPE = 14u;
 const uint FX_HALFTONE = 15u;
 const uint FX_RISO = 16u;
+const uint FX_PLACA = 17u;
+const uint FX_CAJON = 18u;
+const uint FX_JUGUETE = 19u;
+const uint FX_PEZ = 20u;
+const uint FX_NOCHE = 21u;
+const uint FX_CONSOLA = 22u;
+const uint FX_ESCENA = 23u;
 
 vec3 srcAt(vec2 p) {
   vec2 pc = clamp(p, vec2(0.5), u.c.xy - 0.5);
@@ -44,68 +51,95 @@ struct Emul {
 
 Emul emulsion(uint fx) {
   Emul e;
-  e.k = vec3(0.92, 0.90, 0.88); e.shift = vec3(0.05, 0.0, -0.05);
-  e.lift = vec3(0.0055, 0.0065, 0.0085); e.top = vec3(0.975, 0.97, 0.96);
-  e.sat = 0.92; e.grainCell = 0.00042; e.grainAmt = 1.0; e.mono = 0.0;
+  e.k = vec3(1.02, 1.0, 0.97); e.shift = vec3(0.30, 0.22, 0.10);
+  e.lift = vec3(0.0065, 0.0062, 0.0075); e.top = vec3(0.985, 0.972, 0.945);
+  e.sat = 1.02; e.grainCell = 0.00042; e.grainAmt = 0.95; e.mono = 0.0;
   e.halTint = vec3(1.0, 0.30, 0.07); e.halGain = 1.6;
-  e.shadowTint = vec3(1.0); e.highTint = vec3(1.0); e.vig = 1.0; e.dustDark = 0.0;
+  e.shadowTint = vec3(0.98, 1.0, 1.03); e.highTint = vec3(1.02, 1.0, 0.965); e.vig = 1.0; e.dustDark = 0.0;
   if (fx == FX_PLATA) {
-    e.k = vec3(1.06); e.shift = vec3(0.0);
-    e.lift = vec3(0.012); e.top = vec3(0.965);
-    e.sat = 0.0; e.grainCell = 0.00055; e.grainAmt = 1.3; e.mono = 1.0;
+    e.k = vec3(1.22); e.shift = vec3(0.10);
+    e.lift = vec3(0.007); e.top = vec3(0.965);
+    e.sat = 0.0; e.grainCell = 0.00055; e.grainAmt = 1.35; e.mono = 1.0;
     e.halTint = vec3(0.9); e.halGain = 0.6;
+    e.shadowTint = vec3(1.0); e.highTint = vec3(1.0);
   } else if (fx == FX_INSTANT) {
-    e.k = vec3(0.80, 0.79, 0.74); e.shift = vec3(0.06, 0.02, -0.03);
-    e.lift = vec3(0.032, 0.042, 0.050); e.top = vec3(0.93, 0.915, 0.86);
-    e.sat = 0.80; e.grainCell = 0.0003; e.grainAmt = 0.55;
+    e.k = vec3(1.02, 0.98, 0.88); e.shift = vec3(0.20, 0.16, -0.02);
+    e.lift = vec3(0.020, 0.031, 0.036); e.top = vec3(0.95, 0.925, 0.84);
+    e.sat = 1.02; e.grainCell = 0.0003; e.grainAmt = 0.5;
     e.halTint = vec3(1.0, 0.55, 0.3); e.halGain = 0.8;
-    e.shadowTint = vec3(0.90, 1.0, 1.05); e.highTint = vec3(1.04, 1.0, 0.92); e.vig = 0.8;
+    e.shadowTint = vec3(0.86, 1.02, 1.06); e.highTint = vec3(1.05, 1.0, 0.90); e.vig = 0.8;
   } else if (fx == FX_DESECHABLE) {
-    e.k = vec3(0.98, 0.97, 0.92); e.shift = vec3(0.03, 0.05, -0.04);
-    e.lift = vec3(0.010, 0.015, 0.012); e.top = vec3(0.97, 0.965, 0.935);
-    e.sat = 1.08; e.grainCell = 0.0006; e.grainAmt = 1.35;
+    e.k = vec3(1.10, 1.07, 1.0); e.shift = vec3(0.10, 0.12, -0.04);
+    e.lift = vec3(0.009, 0.015, 0.012); e.top = vec3(0.98, 0.968, 0.92);
+    e.sat = 1.14; e.grainCell = 0.0006; e.grainAmt = 1.3;
     e.halTint = vec3(1.0, 0.32, 0.08); e.halGain = 1.4;
-    e.shadowTint = vec3(0.95, 1.03, 0.98); e.highTint = vec3(1.03, 1.0, 0.95); e.vig = 1.2;
+    e.shadowTint = vec3(0.93, 1.04, 0.98); e.highTint = vec3(1.03, 1.0, 0.94); e.vig = 1.2;
   } else if (fx == FX_DIARIO) {
-    e.k = vec3(0.98, 0.96, 0.92); e.shift = vec3(0.03, 0.05, -0.04);
-    e.lift = vec3(0.008, 0.012, 0.010); e.top = vec3(0.975, 0.97, 0.945);
-    e.sat = 1.1; e.grainCell = 0.00038; e.grainAmt = 0.9;
-    e.halTint = vec3(1.0, 0.32, 0.08); e.halGain = 1.3;
-    e.shadowTint = vec3(0.96, 1.03, 0.98); e.highTint = vec3(1.03, 1.0, 0.96);
+    e.k = vec3(1.14, 1.09, 0.98); e.shift = vec3(0.24, 0.12, -0.16);
+    e.lift = vec3(0.007, 0.009, 0.007); e.top = vec3(0.99, 0.965, 0.89);
+    e.sat = 1.16; e.grainCell = 0.00040; e.grainAmt = 0.95;
+    e.halTint = vec3(1.0, 0.36, 0.08); e.halGain = 1.3;
+    e.shadowTint = vec3(0.97, 1.03, 0.94); e.highTint = vec3(1.04, 1.0, 0.92);
   } else if (fx == FX_CINE) {
-    e.k = vec3(0.90, 0.90, 0.92); e.shift = vec3(0.0, 0.02, 0.06);
-    e.lift = vec3(0.007, 0.011, 0.015); e.top = vec3(0.97, 0.965, 0.955);
-    e.sat = 0.95; e.grainCell = 0.0005; e.grainAmt = 1.1;
-    e.halTint = vec3(1.0, 0.12, 0.03); e.halGain = 3.0;
-    e.shadowTint = vec3(0.90, 1.02, 1.08); e.highTint = vec3(1.05, 1.0, 0.93);
+    e.k = vec3(0.98, 0.97, 0.96); e.shift = vec3(-0.16, 0.08, 0.26);
+    e.lift = vec3(0.005, 0.011, 0.018); e.top = vec3(0.965, 0.975, 0.985);
+    e.sat = 0.98; e.grainCell = 0.0005; e.grainAmt = 1.1;
+    e.halTint = vec3(1.0, 0.12, 0.03); e.halGain = 3.2;
+    e.shadowTint = vec3(0.84, 1.02, 1.12); e.highTint = vec3(1.05, 1.0, 0.95);
   } else if (fx == FX_DIAPO) {
-    e.k = vec3(1.30, 1.30, 1.28); e.shift = vec3(0.0, 0.0, 0.03);
+    e.k = vec3(1.36, 1.34, 1.32); e.shift = vec3(0.02, 0.0, 0.05);
     e.lift = vec3(0.0025, 0.0025, 0.003); e.top = vec3(0.985, 0.985, 0.98);
-    e.sat = 1.15; e.grainCell = 0.0003; e.grainAmt = 0.6;
+    e.sat = 1.12; e.grainCell = 0.0003; e.grainAmt = 0.6;
     e.halTint = vec3(1.0, 0.4, 0.12); e.halGain = 0.8; e.dustDark = 1.0;
+    e.shadowTint = vec3(0.97, 0.98, 1.06); e.highTint = vec3(1.0);
   } else if (fx == FX_CRUZADO) {
-    e.k = vec3(1.25, 1.15, 0.85); e.shift = vec3(0.10, 0.18, -0.35);
-    e.lift = vec3(0.010, 0.012, 0.040); e.top = vec3(0.99, 0.99, 0.80);
-    e.sat = 1.2; e.grainCell = 0.00045; e.grainAmt = 1.0;
+    e.k = vec3(1.32, 1.20, 0.86); e.shift = vec3(0.08, 0.20, -0.35);
+    e.lift = vec3(0.008, 0.014, 0.040); e.top = vec3(0.985, 0.99, 0.78);
+    e.sat = 1.08; e.grainCell = 0.00045; e.grainAmt = 1.0;
     e.halTint = vec3(1.0, 0.5, 0.1); e.halGain = 1.2;
+    e.shadowTint = vec3(0.92, 1.05, 1.05); e.highTint = vec3(1.0);
   } else if (fx == FX_SUPER8) {
-    e.k = vec3(1.22, 1.20, 1.15); e.shift = vec3(0.02, 0.0, -0.02);
-    e.lift = vec3(0.004, 0.004, 0.006); e.top = vec3(0.975, 0.965, 0.94);
-    e.sat = 1.18; e.grainCell = 0.0011; e.grainAmt = 1.35;
+    e.k = vec3(1.26, 1.20, 1.10); e.shift = vec3(0.14, 0.02, -0.10);
+    e.lift = vec3(0.006, 0.004, 0.005); e.top = vec3(0.985, 0.955, 0.88);
+    e.sat = 1.10; e.grainCell = 0.0011; e.grainAmt = 1.6;
     e.halTint = vec3(1.0, 0.35, 0.1); e.halGain = 1.3;
-    e.shadowTint = vec3(0.97, 0.98, 1.05); e.highTint = vec3(1.05, 1.0, 0.9); e.vig = 1.3; e.dustDark = 1.0;
+    e.shadowTint = vec3(1.03, 0.97, 0.98); e.highTint = vec3(1.05, 1.0, 0.88); e.vig = 1.3; e.dustDark = 1.0;
   } else if (fx == FX_PRINT) {
-    e.k = vec3(0.86, 0.85, 0.82); e.shift = vec3(0.04, 0.0, -0.06);
-    e.lift = vec3(0.030, 0.026, 0.022); e.top = vec3(0.94, 0.92, 0.85);
-    e.sat = 0.86; e.grainCell = 0.00032; e.grainAmt = 0.7;
+    e.k = vec3(1.02, 1.0, 0.96); e.shift = vec3(0.14, 0.08, -0.02);
+    e.lift = vec3(0.016, 0.014, 0.012); e.top = vec3(0.945, 0.93, 0.87);
+    e.sat = 0.98; e.grainCell = 0.00032; e.grainAmt = 0.7;
     e.halTint = vec3(1.0, 0.6, 0.35); e.halGain = 0.5;
-    e.highTint = vec3(1.02, 1.0, 0.95); e.vig = 0.6;
+    e.shadowTint = vec3(1.0); e.highTint = vec3(1.02, 1.0, 0.95); e.vig = 0.6;
   } else if (fx == FX_LOMO) {
-    e.k = vec3(1.12, 1.10, 1.05); e.shift = vec3(0.02, 0.03, -0.06);
-    e.lift = vec3(0.006, 0.008, 0.012); e.top = vec3(0.98, 0.97, 0.93);
-    e.sat = 1.3; e.grainCell = 0.00055; e.grainAmt = 1.2;
+    e.k = vec3(1.24, 1.20, 1.10); e.shift = vec3(0.06, 0.05, -0.06);
+    e.lift = vec3(0.006, 0.008, 0.013); e.top = vec3(0.985, 0.97, 0.91);
+    e.sat = 1.18; e.grainCell = 0.00055; e.grainAmt = 1.2;
     e.halTint = vec3(1.0, 0.3, 0.07); e.halGain = 1.2;
-    e.shadowTint = vec3(0.92, 1.0, 1.08); e.highTint = vec3(1.05, 1.02, 0.90); e.vig = 1.8;
+    e.shadowTint = vec3(0.88, 1.0, 1.12); e.highTint = vec3(1.05, 1.02, 0.88); e.vig = 1.8;
+  } else if (fx == FX_CAJON) {
+    e.k = vec3(1.08); e.shift = vec3(0.14);
+    e.lift = vec3(0.013); e.top = vec3(0.90);
+    e.sat = 0.0; e.grainCell = 0.00050; e.grainAmt = 0.85; e.mono = 1.0;
+    e.halTint = vec3(1.0); e.halGain = 0.9;
+    e.shadowTint = vec3(1.0); e.highTint = vec3(1.0); e.vig = 1.2;
+  } else if (fx == FX_JUGUETE) {
+    e.k = vec3(1.00, 0.94, 0.80); e.shift = vec3(0.10, 0.22, 0.12);
+    e.lift = vec3(0.012, 0.020, 0.042); e.top = vec3(0.97, 0.955, 0.86);
+    e.sat = 0.96; e.grainCell = 0.00055; e.grainAmt = 1.0;
+    e.halTint = vec3(1.0, 0.5, 0.25); e.halGain = 1.6;
+    e.shadowTint = vec3(0.84, 1.0, 1.18); e.highTint = vec3(1.04, 1.01, 0.90); e.vig = 1.0;
+  } else if (fx == FX_PEZ) {
+    e.k = vec3(1.18, 1.14, 1.06); e.shift = vec3(0.10, 0.10, 0.0);
+    e.lift = vec3(0.006, 0.009, 0.010); e.top = vec3(0.985, 0.97, 0.92);
+    e.sat = 1.14; e.grainCell = 0.0006; e.grainAmt = 1.15;
+    e.halTint = vec3(1.0, 0.35, 0.1); e.halGain = 1.2;
+    e.shadowTint = vec3(0.92, 1.02, 1.05); e.highTint = vec3(1.03, 1.0, 0.94); e.vig = 1.0;
+  } else if (fx == FX_ESCENA) {
+    e.k = vec3(1.16, 1.12, 1.06); e.shift = vec3(-0.02, -0.04, -0.06);
+    e.lift = vec3(0.0045, 0.0065, 0.0085); e.top = vec3(0.965, 0.955, 0.925);
+    e.sat = 1.04; e.grainCell = 0.00036; e.grainAmt = 0.8;
+    e.halTint = vec3(1.0, 0.42, 0.16); e.halGain = 1.4;
+    e.shadowTint = vec3(1.0); e.highTint = vec3(1.0); e.vig = 1.0;
   }
   return e;
 }
@@ -117,6 +151,21 @@ vec3 filmCurve(vec3 x, Emul e) {
   return e.lift + (e.top - e.lift) * l;
 }
 
+vec3 dyeSat(vec3 f, float s) {
+  vec3 D = -log2(max(f, vec3(1e-4)));
+  float m = dot(D, vec3(0.30, 0.50, 0.20));
+  float w = mix(s, min(s, 1.0), smoothstep(4.0, 8.0, m));
+  return exp2(-max(vec3(m) + (D - m) * w, vec3(0.0)));
+}
+
+vec3 agedDyes(vec3 f, float age) {
+  vec3 D = -log2(max(f, vec3(1e-4)));
+  D *= mix(vec3(1.0), vec3(0.62, 0.86, 0.84), age);
+  vec3 g = exp2(-D);
+  g = mix(g, vec3(luma(g)), age * 0.12);
+  return g * mix(vec3(1.0), vec3(0.98, 0.925, 0.80), age) + vec3(0.020, 0.012, 0.006) * age;
+}
+
 float grainOctave(vec2 pf, float cell, uint seed) {
   float px = u.c.z;
   float c = max(cell, px);
@@ -125,9 +174,21 @@ float grainOctave(vec2 pf, float cell, uint seed) {
 }
 
 float grainField(vec2 pf, float cell, uint seed) {
-  return 1.25 * grainOctave(pf, cell, seed) + 0.55 * grainOctave(pf, cell * 0.5, seed ^ 0x51ed27u);
+  vec2 pr = vec2(0.8 * pf.x - 0.6 * pf.y, 0.6 * pf.x + 0.8 * pf.y);
+  return 1.05 * grainOctave(pf, cell, seed) + 0.45 * grainOctave(pr, cell * 0.5, seed ^ 0x51ed27u)
+    + 0.60 * grainOctave(pr, cell * 2.3, seed ^ 0x2f6e2bu);
 }
 
+vec3 srcFilm(vec2 p) {
+  vec3 c = srcAt(p);
+  float rad = 0.00042 / u.c.z;
+  if (rad > 0.7) {
+    vec3 a = srcAt(p + vec2(rad, rad * 0.4)) + srcAt(p + vec2(-rad * 0.4, rad))
+      + srcAt(p - vec2(rad, rad * 0.4)) + srcAt(p - vec2(-rad * 0.4, rad));
+    c = mix(c, a * 0.25, 0.6);
+  }
+  return c;
+}
 
 vec3 lightLeak(vec2 uvImg, uint seed) {
   vec3 total = vec3(0.0);
@@ -180,13 +241,14 @@ float dustCover(vec2 pf, uint seed, float amount) {
       ivec2 q = cell2 + ivec2(dx, dy);
       if (hash01(q, seed + 71u) < 0.25 * amount) {
         vec2 ctr = (vec2(q) + vec2(hash01(q, seed + 72u), hash01(q, seed + 73u))) * C2;
-        float R = C2 * (0.15 + 0.35 * hash01(q, seed + 74u));
+        float R0 = C2 * (0.15 + 0.35 * hash01(q, seed + 74u));
         float a0 = hash01(q, seed + 75u) * 6.2831853;
         float span = 0.6 + 1.2 * hash01(q, seed + 76u);
         vec2 dv = pf - ctr;
         float da = fract((atan(dv.y, dv.x) - a0) / 6.2831853) * 6.2831853;
         if (da < span) {
-          float thick = 0.00035 + 0.0004 * hash01(q, seed + 77u);
+          float R = R0 * (1.0 + 0.16 * valueNoise(vec2(da * 2.4, 0.5), hashU(q, seed + 78u)) + 0.012 * valueNoise(vec2(da * 9.0, 2.5), hashU(q, seed + 79u)));
+          float thick = (0.00022 + 0.0003 * hash01(q, seed + 77u)) * (0.75 + 0.25 * sin(da * 7.0));
           float dist = abs(length(dv) - R);
           float w = max(px * 0.7, thick * 0.5);
           float ends = smoothstep(0.0, 0.15, da) * smoothstep(span, span - 0.15, da);
@@ -239,6 +301,31 @@ float super8Gate(vec2 imgLocal, uint seed) {
   return m;
 }
 
+vec4 fishMap(vec2 imgLocal) {
+  vec4 rect = u.imgRect;
+  vec2 q = (imgLocal - rect.zw * 0.5) / (0.47 * rect.z);
+  float rho = min(length(q), 1.04);
+  float tm = 0.35 + 0.80 * u.n.y;
+  float k = tan(min(rho * tm, 1.3)) / tan(tm) * 0.5 * rect.z;
+  float cs = cos(min(rho * tm, 1.3));
+  float sc = tm / (cs * cs * tan(tm)) * 0.5 / 0.47;
+  return vec4(rect.zw * 0.5 + normalize(q + vec2(1e-6)) * k, sc, rho);
+}
+
+vec3 fishBarrel(vec3 v, vec2 imgLocal, uint seed) {
+  vec4 rect = u.imgRect;
+  vec2 q = (imgLocal - rect.zw * 0.5) / (0.47 * rect.z);
+  float d = length(q);
+  float px = 1.0 / (0.47 * rect.z);
+  float a = atan(q.y, q.x);
+  float edge = 1.0 - smoothstep(0.985 - px, 0.998 + px, d);
+  vec3 tube = vec3(0.022, 0.021, 0.024);
+  float ring = exp(-pow((d - 1.012) / 0.006, 2.0)) * (0.35 + 0.65 * pow(0.5 + 0.5 * cos(a + 2.1), 3.0));
+  tube += vec3(0.20, 0.17, 0.22) * ring + vec3(0.05) * exp(-pow((d - 1.05) / 0.01, 2.0)) * pow(0.5 + 0.5 * cos(a - 0.9), 4.0);
+  tube += valueNoise(q * 300.0, seed + 175u) * 0.004;
+  return mix(tube, v, edge);
+}
+
 vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   Emul e = emulsion(fx);
   uint seed = uint(u.c.w);
@@ -249,7 +336,14 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   vec2 dv = (uvImg - 0.5) * aspect;
   float r = length(dv) / length(aspect * 0.5);
 
-  vec3 orig = srcAt(srcP);
+  vec3 orig = srcFilm(srcP);
+  if (fx == FX_PEZ) {
+    float sc = fishMap(imgLocal).z;
+    if (sc > 1.2) {
+      float h = 0.3 * sc;
+      orig = 0.25 * (srcAt(srcP + vec2(h, h)) + srcAt(srcP + vec2(-h, h)) + srcAt(srcP + vec2(h, -h)) + srcAt(srcP - vec2(h, h)));
+    }
+  }
   if (u.h.z > 0.0) {
     vec2 dir = normalize(dv + vec2(1e-6));
     float off = 0.0014 * u.h.z * r * r / u.c.z;
@@ -267,16 +361,35 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
     vec3 soft = textureLod(aux2, uvSrc, 0.0).rgb * wb / luma(wb);
     float w = u.f.z * 0.55;
     if (fx == FX_DESECHABLE || fx == FX_LOMO) w = u.f.z * 0.9 * smoothstep(0.25, 1.0, r);
-    if (fx == FX_SUPER8) w = u.f.z * (0.45 + 0.45 * smoothstep(0.3, 1.0, r));
+    if (fx == FX_SUPER8) w = u.f.z * (0.95 + 0.4 * smoothstep(0.3, 1.0, r));
+    if (fx == FX_JUGUETE) w = u.f.z * (0.35 + 0.65 * smoothstep(0.15, 0.75, r));
+    if (fx == FX_CAJON) w = u.f.z * (0.25 + 0.75 * smoothstep(0.2, 0.9, r));
+    if (fx == FX_PEZ) w = u.f.z * smoothstep(0.45, 0.72, r);
     c = mix(c, soft, clamp(w, 0.0, 1.0));
   }
 
-  if (fx == FX_DESECHABLE && u.g.x > 0.0) {
+  if ((fx == FX_DESECHABLE || fx == FX_PEZ) && u.g.x > 0.0) {
     c *= mix(1.0, 1.3 * exp(-r * r * 1.7) + 0.18, u.g.x);
+  }
+
+  if (fx == FX_JUGUETE && u.m.x > 0.0) {
+    vec3 g = textureLod(aux2, vec2(1.0 - uvSrc.x, uvSrc.y) + vec2(0.05, -0.07), 0.0).rgb;
+    c = c * (1.0 - 0.35 * u.m.x) + g * u.m.x * 0.65;
   }
 
   float tv = u.f.y * 1.1 * r * e.vig;
   c *= 1.0 / ((1.0 + tv * tv) * (1.0 + tv * tv));
+  if (fx == FX_JUGUETE) {
+    float dc = length(uvImg - 0.5) * 2.0 + 0.02 * valueNoise(uvImg * 4.0, seed + 171u);
+    c *= 1.0 - 0.94 * min(u.f.y * 1.4, 1.0) * smoothstep(0.80, 1.30, dc);
+  }
+
+  if (fx == FX_ESCENA) {
+    float g = u.h.w;
+    float cy = 0.5 * (c.g + c.b);
+    c = vec3(c.r, mix(c.g, cy, 0.30 * g * step(c.r, c.g)), mix(c.b, cy, 0.22 * g));
+    c += vec3(0.16, 0.42, 1.0) * textureLod(aux2, uvSrc, 0.0).r * u.g.x * 7.0;
+  }
 
   if (u.k.x > 0.0) c += lightLeak(uvImg, seed) * u.k.x * 0.9;
 
@@ -288,16 +401,22 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
 
   vec3 film = filmCurve(c, e);
   float lf = luma(film);
-  film = max(mix(vec3(lf), film, e.sat), vec3(0.0));
+  if (e.mono < 0.5) film = dyeSat(film, e.sat);
   film *= mix(e.shadowTint, e.highTint, smoothstep(0.02, 0.5, lf));
 
+  if (fx == FX_ESCENA) {
+    vec3 split = mix(vec3(0.74, 1.02, 1.20), vec3(1.10, 1.0, 0.83), smoothstep(0.03, 0.62, lf));
+    film *= mix(vec3(1.0), split, u.h.w);
+  }
+  if (fx == FX_CAJON) {
+    film = vec3(lf) * mix(vec3(1.0, 0.985, 0.95), vec3(1.03, 0.92, 0.74), u.f.w) + vec3(0.030, 0.022, 0.014) * u.f.w;
+  }
   if (fx == FX_PLATA && u.f.w > 0.0) {
     vec3 tint = mix(vec3(0.62, 0.42, 0.25), vec3(1.0, 0.94, 0.82), smoothstep(0.0, 0.7, lf));
     film = mix(film, vec3(lf) * tint * 1.08, u.f.w);
   }
-  if (fx != FX_PLATA && fx != FX_INSTANT && u.f.w > 0.0) {
-    vec3 aged = film * vec3(1.06, 0.90, 0.80) * 0.92 + vec3(0.045, 0.028, 0.012);
-    film = mix(film, mix(vec3(luma(aged)), aged, 0.85), u.f.w);
+  if (fx != FX_PLATA && fx != FX_INSTANT && fx != FX_CAJON && u.f.w > 0.0) {
+    film = agedDyes(film, u.f.w);
   }
   if (fx == FX_INSTANT) {
     float edge = min(min(uvImg.x, 1.0 - uvImg.x), min(uvImg.y, 1.0 - uvImg.y));
@@ -323,15 +442,9 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   float vl = luma(v);
   float bell = 0.3 + 2.8 * vl * (1.0 - vl);
   float cell = e.grainCell * u.e.z;
-  float nL = grainField(pf, cell, seed);
-  vec3 n;
+  vec3 n = vec3(grainField(pf, cell, seed));
   if (e.mono < 0.5) {
-    float nR = grainField(pf, cell * 0.9, seed + 11u);
-    float nG = grainField(pf, cell, seed + 23u);
-    float nB = grainField(pf, cell * 1.35, seed + 37u);
-    n = vec3(nL) * 0.75 + vec3(nR, nG, nB) * 0.4;
-  } else {
-    n = vec3(nL * 1.1);
+    n = n * 0.8 + vec3(grainOctave(pf, cell * 1.3, seed + 11u), grainOctave(pf, cell * 1.2, seed + 23u), grainOctave(pf, cell * 1.8, seed + 37u)) * 0.6;
   }
   v += n * (0.028 * u.e.y * e.grainAmt * bell);
   if (u.k.y > 0.0) {
@@ -339,6 +452,7 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
     v = mix(v, e.dustDark > 0.5 ? vec3(0.06) : vec3(0.93), dcov * 0.9);
   }
   if (fx == FX_SUPER8 && u.o.x > 0.0) v *= super8Gate(imgLocal, seed);
+  if (fx == FX_PEZ) v = fishBarrel(v, imgLocal, seed);
   if (fx == FX_PRINT) {
     float fib = valueNoise(pf * vec2(900.0, 260.0), seed + 61u) * 0.6 + valueNoise(pf * 2400.0, seed + 63u) * 0.4;
     float sheen = valueNoise(uvImg * 3.0, seed + 67u);
@@ -348,6 +462,16 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   return clamp(v, vec3(0.0), vec3(1.0));
 }
 
+vec3 rustSpots(vec2 p, float nearEdge, float age, uint seed) {
+  float n = valueNoise(p * 9.0, seed + 111u) * 0.55 + valueNoise(p * 27.0, seed + 113u) * 0.35
+    + valueNoise(p * 80.0, seed + 125u) * 0.24 + valueNoise(p * 240.0, seed + 127u) * 0.16;
+  float t = n + nearEdge * 0.95 - (2.05 - 1.15 * age);
+  float on = min(age * 3.0, 1.0);
+  float pit = smoothstep(1.7, 2.05, valueNoise(p * 130.0, seed + 129u) + nearEdge * 0.45 + (n - 1.0) * 0.55 + age * 0.35) * 0.8;
+  float tex = clamp(valueNoise(p * 170.0, seed + 131u) * 0.35 + 0.5, 0.0, 1.0);
+  return vec3(max(smoothstep(0.0, 0.42, t) * 0.92, pit) * on, smoothstep(-0.32, 0.05, t) * on, tex);
+}
+
 vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   uint seed = uint(u.c.w);
   vec4 rect = u.imgRect;
@@ -355,7 +479,7 @@ vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   vec2 dv = (uvImg - 0.5) * aspect;
   float r = length(dv) / length(aspect * 0.5);
 
-  vec3 c = srcAt(srcP) * u.d.w;
+  vec3 c = srcFilm(srcP) * u.d.w;
   if (u.f.z > 0.0) {
     vec2 tp = normalize(vec2(-dv.y, dv.x) + vec2(1e-6));
     float lpx = 0.006 * max(rect.z, rect.w) * u.f.z * r * r;
@@ -366,7 +490,7 @@ vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
     float w = clamp(u.f.z * (0.25 + 0.75 * smoothstep(0.2, 1.0, r)), 0.0, 1.0);
     c = mix(c, acc / 5.0, w);
   }
-  float lum = dot(c, vec3(0.06, 0.20, 0.74));
+  float lum = dot(c, vec3(0.10, 0.34, 0.56)) * 1.5;
   float tv = u.f.y * 1.2 * r;
   lum /= (1.0 + tv * tv) * (1.0 + tv * tv);
 
@@ -379,10 +503,10 @@ vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   lum *= 1.0 + flow * 0.3 * ch;
 
   float stops = log2(max(lum, 1e-6) / 0.18);
-  float d = 1.0 / (1.0 + exp(-1.45 * (stops - 0.15 - 1.5163 / 1.45)));
+  float d = 1.0 / (1.0 + exp(-1.12 * (stops - 1.5163 / 1.12)));
   vec3 shadow = vec3(0.012, 0.009, 0.007);
-  vec3 mid = vec3(0.16, 0.14, 0.105);
-  vec3 high = vec3(0.70, 0.66, 0.56);
+  vec3 mid = vec3(0.19, 0.17, 0.135);
+  vec3 high = vec3(0.74, 0.70, 0.60);
   vec3 col = mix(mix(shadow, mid, smoothstep(0.0, 0.5, d)), high, smoothstep(0.45, 1.0, d));
 
   float mn = min(rect.z, rect.w);
@@ -394,15 +518,16 @@ vec3 tintypePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
   vec2 q = abs(pl - half_) - (half_ - (0.008 + 0.03 * g) - rad);
   float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad + wob;
   float coat = 1.0 - smoothstep(-0.003 - 1.0 / mn, 0.003 + 1.0 / mn, sd);
-  float rim = exp(-pow((sd + 0.008) / 0.004, 2.0)) * g;
-  col = mix(shadow * 1.5, col + high * rim * 0.12 * (0.4 + ch), coat);
+  float rimN = valueNoise(pl * 3.0, seed + 123u);
+  float rim = exp(-pow((sd + 0.010 + 0.006 * rimN) / (0.003 + 0.007 * smoothstep(-1.0, 1.5, rimN)), 2.0)) * smoothstep(-0.5, 1.1, rimN) * g;
+  col = mix(shadow * 1.5, col + high * rim * 0.16 * (0.4 + ch), coat);
 
   float age = u.f.w;
   col *= mix(vec3(1.0), vec3(1.0, 0.9, 0.68), age * 0.8);
   float edge = min(min(pl.x, 2.0 * half_.x - pl.x), min(pl.y, 2.0 * half_.y - pl.y));
-  float rn = valueNoise(pl * 14.0, seed + 111u) + valueNoise(pl * 60.0, seed + 113u) * 0.25;
-  float rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.1, edge)) * 1.2 - (2.4 - age)) * min(age * 2.0, 1.0);
-  col = mix(col, vec3(0.20, 0.085, 0.03), rust * 0.8);
+  vec3 rs = rustSpots(pl, 1.0 - smoothstep(0.0, 0.09, edge), age, seed);
+  col = mix(col, vec3(0.055, 0.030, 0.016), rs.y * 0.7);
+  col = mix(col, mix(vec3(0.13, 0.052, 0.018), vec3(0.30, 0.135, 0.045), rs.z), rs.x);
 
   vec3 v = linearToSrgb(col);
   v += vec3(grainField(pf, 0.00035, seed)) * 0.012;
@@ -558,10 +683,148 @@ vec3 risoPath(vec2 srcP, vec2 pf, vec2 imgLocal) {
     float blot = valueNoise(pf * 6.0 + vec2(float(i) * 5.0), seed + 161u) * 0.5 + 0.5;
     float band = valueNoise(vec2(float(i) * 3.0, pf.y * 9.0), seed + 163u) * 0.5 + 0.5;
     float voids = smoothstep(1.5, 1.9, valueNoise(pf * 1400.0 + vec2(float(i) * 11.0), seed + 167u));
-    float dens = 1.0 - uneven * (0.15 * blot + 0.1 * smoothstep(0.6, 1.0, band) + 0.8 * voids);
+    float dens = 1.0 - uneven * (0.07 * blot + 0.06 * smoothstep(0.6, 1.0, band) + 0.8 * voids);
     col *= mix(vec3(1.0), risoInk(pal, i), clamp(ink * dens, 0.0, 1.0));
   }
   return clamp(linearToSrgb(col), vec3(0.0), vec3(1.0));
+}
+
+vec3 autochromePath(vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal) {
+  uint seed = uint(u.c.w);
+  vec4 rect = u.imgRect;
+  vec2 aspect = rect.zw / max(rect.z, rect.w);
+  float r = length((uvImg - 0.5) * aspect) / length(aspect * 0.5);
+  vec3 c = srcFilm(srcP) * u.d.w;
+  vec3 soft = textureLod(aux2, uvSrc, 0.0).rgb;
+  c = mix(c, soft, clamp(u.f.z * (0.55 + 0.6 * r * r), 0.0, 1.0));
+  c += textureLod(aux1, uvSrc, 0.0).rgb * u.f.x * 0.35;
+  float tv = u.f.y * 1.15 * r;
+  c /= (1.0 + tv * tv) * (1.0 + tv * tv);
+
+  vec3 k = vec3(1.16, 1.10, 1.02);
+  vec3 st = log2(max(c, vec3(1e-6)) / 0.18) + vec3(0.12, 0.02, -0.14);
+  vec3 film = vec3(0.010, 0.0095, 0.012) + vec3(0.80, 0.755, 0.64) / (1.0 + exp(-k * (st - 1.5163 / k)));
+  film = dyeSat(film, 1.02);
+
+  // Manchas y orillas de la placa.
+  float ch = u.h.w;
+  float edge = min(min(imgLocal.x, rect.z - imgLocal.x), min(imgLocal.y, rect.w - imgLocal.y)) / min(rect.z, rect.w);
+  float en = valueNoise(pf * 7.0, seed + 181u) * 0.5 + valueNoise(pf * 30.0, seed + 183u) * 0.2;
+  float band = 1.0 - smoothstep(0.0, 0.035 + 0.03 * max(en + 0.5, 0.0), edge);
+  film = mix(film, film * vec3(0.62, 0.85, 0.72) + vec3(0.004, 0.018, 0.012), band * ch);
+  float spot = smoothstep(1.5, 1.95, valueNoise(pf * 38.0, seed + 185u) + valueNoise(pf * 140.0, seed + 186u) * 0.25 + band * 0.75 - 0.35);
+  film = mix(film, film * vec3(0.35, 0.95, 0.55) + vec3(0.0, 0.05, 0.02), spot * ch * 0.8);
+  film *= 1.0 + 0.07 * ch * valueNoise(pf * 3.0, seed + 187u);
+
+  // Mosaico de granos de almidón teñidos de naranja, verde y violeta.
+  float cell = 0.0017 * u.q.x;
+  vec2 g = pf / cell;
+  ivec2 gi = ivec2(floor(g));
+  float d1 = 9.0; float d2 = 9.0; float id = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      ivec2 q = gi + ivec2(x, y);
+      vec2 o = vec2(hash01(q, seed + 191u), hash01(q, seed + 192u));
+      vec2 dq = vec2(q) + 0.15 + 0.7 * o - g;
+      float dd = dot(dq, dq);
+      if (dd < d1) { d2 = d1; d1 = dd; id = hash01(q, seed + 193u); }
+      else if (dd < d2) { d2 = dd; }
+    }
+  }
+  vec3 dye = id < 0.33 ? vec3(2.01, 0.69, 0.29) : (id < 0.70 ? vec3(0.42, 1.68, 0.46) : vec3(0.59, 0.50, 2.45));
+  float cpx = cell / u.c.z;
+  float vis = smoothstep(0.7, 2.2, cpx);
+  float gap = smoothstep(0.02, 0.22, sqrt(d2) - sqrt(d1));
+  dye *= mix(0.55, 1.08, gap);
+  film *= mix(vec3(1.0), dye, 0.62 * vis * u.e.y);
+  vec3 v = linearToSrgb(film);
+  vec3 cl = vec3(valueNoise(pf / (cell * 3.0), seed + 195u), valueNoise(pf / (cell * 3.0), seed + 196u), valueNoise(pf / (cell * 3.0), seed + 197u));
+  v += cl * 0.012 * u.e.y;
+  if (u.k.y > 0.0) v = mix(v, vec3(0.05), dustCover(pf, seed, u.k.y) * 0.85);
+  return clamp(v, vec3(0.0), vec3(1.0));
+}
+
+vec3 consolePalette(uint pal, int i) {
+  if (pal == 1u) return i == 0 ? vec3(0.06, 0.13, 0.07) : (i == 1 ? vec3(0.19, 0.36, 0.17) : (i == 2 ? vec3(0.53, 0.65, 0.16) : vec3(0.73, 0.80, 0.33)));
+  if (pal == 2u) return i == 0 ? vec3(0.16, 0.09, 0.07) : (i == 1 ? vec3(0.47, 0.26, 0.17) : (i == 2 ? vec3(0.83, 0.61, 0.38) : vec3(0.98, 0.91, 0.76)));
+  if (pal == 3u) return i == 0 ? vec3(0.05, 0.05, 0.22) : (i == 1 ? vec3(0.22, 0.27, 0.62) : (i == 2 ? vec3(0.47, 0.67, 0.90) : vec3(0.93, 0.97, 1.0)));
+  if (pal == 4u) return i == 0 ? vec3(0.13, 0.12, 0.20) : (i == 1 ? vec3(0.32, 0.33, 0.44) : (i == 2 ? vec3(0.62, 0.62, 0.66) : vec3(0.88, 0.87, 0.82)));
+  return i == 0 ? vec3(0.05) : (i == 1 ? vec3(0.35) : (i == 2 ? vec3(0.68) : vec3(0.97)));
+}
+
+float consoleTone(vec2 cellId, vec2 cols) {
+  vec2 uvS = (u.b.zw + (cellId + 0.5) / cols * u.imgRect.zw) / u.c.xy;
+  return pow(max(dot(textureLod(aux2, uvS, 0.0).rgb, vec3(0.35, 0.5, 0.15)), 0.0), 1.0 / 2.2);
+}
+
+vec3 consolePath(vec2 uvImg) {
+  uint seed = uint(u.c.w);
+  vec2 cols = floor(vec2(128.0, 112.0) / u.q.x + 0.5);
+  vec2 g = uvImg * cols;
+  vec2 id = floor(g);
+  float cpx = u.imgRect.z / cols.x;
+  float t = consoleTone(id, cols);
+  // Realce de bordes del sensor de la cámara.
+  float av = 0.25 * (consoleTone(id + vec2(1, 0), cols) + consoleTone(id - vec2(1, 0), cols) + consoleTone(id + vec2(0, 1), cols) + consoleTone(id - vec2(0, 1), cols));
+  t += (t - av) * 1.3 * u.h.x;
+  t = (t - 0.5) * (0.75 + 0.75 * u.h.w) + 0.5;
+  t += (hashGauss(ivec2(id), seed + 201u) * 0.035 + hashGauss(ivec2(int(id.x), 0), seed + 203u) * 0.018) * u.g.w;
+  t -= u.f.y * 0.18 * dot(uvImg - 0.5, uvImg - 0.5) * 4.0;
+  ivec2 b = ivec2(id) & 3;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  float th = (float(m[b.y * 4 + b.x]) + 0.5) / 16.0;
+  float lev = clamp(t, 0.0, 0.9999) * 3.0;
+  uint pal = uint(u.o.w + 0.5);
+  int lo = int(floor(lev));
+  float f = fract(lev);
+  vec3 a = consolePalette(pal, lo);
+  vec3 c2 = consolePalette(pal, min(lo + 1, 3));
+  // Con píxeles de menos de dos puntos de pantalla (miniaturas) se muestra el tono continuo.
+  float dith = mix(f, step(th, f), smoothstep(1.2, 2.0, cpx));
+  vec3 col = mix(a, c2, dith);
+  vec2 e = abs(fract(g) - 0.5) * 2.0;
+  float grid = smoothstep(1.0 - 2.4 / cpx, 1.0, max(e.x, e.y)) * smoothstep(3.0, 6.0, cpx);
+  return mix(col, consolePalette(pal, 3), grid * 0.16);
+}
+
+vec3 albumPaper(vec2 pfo, uint seed) {
+  return vec3(0.115, 0.108, 0.104) + valueNoise(pfo * vec2(700.0, 260.0), seed + 211u) * 0.012 + valueNoise(pfo * 1500.0, seed + 213u) * 0.012 + valueNoise(pfo * 5.0, seed + 215u) * 0.008;
+}
+
+// Copia con orilla dentada sobre la hoja negra de un álbum.
+vec3 decklePaper(vec2 gpx) {
+  vec2 outDims = u.a.zw;
+  float L = max(outDims.x, outDims.y);
+  vec2 pfo = gpx / L;
+  uint seed = uint(u.c.w);
+  vec2 dims = outDims / L;
+  vec2 ed = min(pfo, dims - pfo);
+  float e = min(ed.x, ed.y);
+  float al = ed.x < ed.y ? pfo.y : pfo.x;
+  float per = 0.0125;
+  float w = 0.0165 + 0.0035 * abs(sin(3.14159 * al / per + 0.6 * valueNoise(vec2(al * 40.0, 0.5), seed + 217u))) + 0.0008 * valueNoise(vec2(al * 160.0, 3.5), seed + 219u);
+  float px = 1.0 / L;
+  float inside = smoothstep(w - px, w + px, e);
+  float age = u.f.w;
+  vec3 paper = mix(vec3(0.945, 0.935, 0.90), vec3(0.90, 0.83, 0.68), age) + valueNoise(pfo * vec2(900.0, 260.0), seed + 61u) * 0.010;
+  paper *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.004, e - w));
+  vec3 bg = albumPaper(pfo, seed) * (1.0 - 0.55 * exp(-max(w - e, 0.0) / 0.004));
+  return clamp(mix(bg, paper, inside), vec3(0.0), vec3(1.0));
+}
+
+// Papel negro que enmascara la placa de vidrio, con la cinta de tela que la sella.
+vec3 glassMat(vec2 gpx) {
+  vec2 outDims = u.a.zw;
+  float L = max(outDims.x, outDims.y);
+  vec2 pfo = gpx / L;
+  uint seed = uint(u.c.w);
+  vec2 ed = min(pfo, outDims / L - pfo);
+  float e = min(ed.x, ed.y);
+  vec3 col = vec3(0.055, 0.050, 0.047) + valueNoise(pfo * vec2(600.0, 240.0), seed + 221u) * 0.008;
+  float tape = 1.0 - smoothstep(0.016, 0.0165 + 1.0 / L, e + 0.0008 * valueNoise(pfo * 60.0, seed + 223u));
+  float weave = 0.5 + 0.25 * (sin(gpx.x / L * 2600.0) + sin(gpx.y / L * 2600.0));
+  col = mix(col, vec3(0.135, 0.115, 0.095) * (0.85 + 0.3 * weave) + valueNoise(pfo * 40.0, seed + 225u) * 0.01, tape);
+  return clamp(col, vec3(0.0), vec3(1.0));
 }
 
 vec3 plateFrame(vec2 gpx) {
@@ -570,12 +833,12 @@ vec3 plateFrame(vec2 gpx) {
   uint seed = uint(u.c.w);
   vec3 col = vec3(0.12, 0.10, 0.085);
   col += vec3(0.035) * (1.0 - smoothstep(0.0, 0.9, length(pfo - vec2(0.2, 0.1))));
-  col += valueNoise(pfo * vec2(6.0, 300.0), seed + 115u) * 0.012 + valueNoise(pfo * 900.0, seed + 117u) * 0.008;
+  col += valueNoise(pfo * vec2(9.0, 420.0), seed + 115u) * 0.004 + valueNoise(pfo * 900.0, seed + 117u) * 0.008 + valueNoise(pfo * 5.0, seed + 118u) * 0.008;
   float edge = min(min(gpx.x, outDims.x - gpx.x), min(gpx.y, outDims.y - gpx.y)) / max(outDims.x, outDims.y);
   float age = u.f.w;
-  float rn = valueNoise(pfo * 14.0, seed + 119u) + valueNoise(pfo * 60.0, seed + 121u) * 0.25;
-  float rust = smoothstep(0.0, 0.25, rn + (1.0 - smoothstep(0.0, 0.03, edge)) * 1.5 - (2.2 - age)) * min(age * 2.0, 1.0);
-  col = mix(col, vec3(0.42, 0.22, 0.10), rust * 0.85);
+  vec3 rs = rustSpots(pfo * 1.1 + 3.7, 1.0 - smoothstep(0.0, 0.03, edge), age, seed);
+  col = mix(col, vec3(0.24, 0.17, 0.12), rs.y * 0.6);
+  col = mix(col, mix(vec3(0.36, 0.22, 0.13), vec3(0.56, 0.38, 0.22), rs.z), rs.x);
   return clamp(col, vec3(0.0), vec3(1.0));
 }
 
@@ -764,7 +1027,11 @@ vec3 filmRebate(vec2 gpx) {
 
 vec4 finalPass(vec4 pos) {
   vec2 gpx = u.a.xy + pos.xy;
+#ifdef FX_ID
+  const uint fx = uint(FX_ID);
+#else
   uint fx = uint(u.d.x + 0.5);
+#endif
   uint seed = uint(u.c.w);
   vec4 rect = u.imgRect;
   vec3 outc;
@@ -773,26 +1040,32 @@ vec4 finalPass(vec4 pos) {
   if (border && inImg) {
     float rad = 0.4 * max(rect.z, rect.w) / 36.0;
     if (u.o.y > 0.5) rad = 0.25 * max(rect.z, rect.w) / 5.79;
-    if (u.o.z > 0.5) rad = 0.0;
+    if (u.o.z > 0.5 || fx == FX_CAJON || fx == FX_PLACA || fx == FX_ESCENA) rad = 0.0;
     vec2 q = abs(gpx - (rect.xy + rect.zw * 0.5)) - (rect.zw * 0.5 - rad);
     inImg = length(max(q, vec2(0.0))) <= rad;
   }
   if (!inImg) {
     if (fx == FX_PRINT) outc = printPaper(gpx);
+    else if (fx == FX_ESCENA) outc = vec3(0.012);
+    else if (fx == FX_CAJON) outc = decklePaper(gpx);
+    else if (fx == FX_PLACA) outc = glassMat(gpx);
     else if (border && u.o.z > 0.5) outc = plateFrame(gpx);
     else if (border && u.o.y > 0.5) outc = super8Rebate(gpx);
     else outc = border ? filmRebate(gpx) : frameColor(gpx);
   } else {
     vec2 imgLocal = gpx - rect.xy;
     vec2 srcP = imgLocal + u.b.zw;
+    if (fx == FX_PEZ) srcP = fishMap(imgLocal).xy + u.b.zw;
     vec2 uvImg = imgLocal / rect.zw;
     vec2 uvSrc = srcP / u.c.xy;
     vec2 pf = imgLocal * u.c.z;
     vec3 res;
-    if (fx == FX_VHS || fx == FX_CRT) res = vhsPath(uvImg, gpx);
+    if (fx == FX_VHS || fx == FX_CRT || fx == FX_NOCHE) res = vhsPath(uvImg, gpx);
     else if (fx == FX_CCD) res = ccdPath(uvImg);
     else if (fx == FX_RISO) res = risoPath(srcP, pf, imgLocal);
     else if (fx == FX_HALFTONE) res = halftonePath(srcP, pf, imgLocal);
+    else if (fx == FX_PLACA) res = autochromePath(srcP, uvImg, uvSrc, pf, imgLocal);
+    else if (fx == FX_CONSOLA) res = consolePath(uvImg);
     else if (fx == FX_TINTYPE) res = tintypePath(srcP, uvImg, uvSrc, pf, imgLocal);
     else res = filmPath(fx, srcP, uvImg, uvSrc, pf, imgLocal);
     vec3 o = linearToSrgb(srcAt(srcP));

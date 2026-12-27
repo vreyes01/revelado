@@ -3,12 +3,12 @@
 Efectos de imagen retro realistas que corren en el navegador con la tarjeta gráfica (WebGPU).
 Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ningún servidor.
 
-> Nombre de trabajo. Estado: **fase 2** con once efectos.
+> Nombre de trabajo. Hoy tiene 24 efectos.
 
 ## Qué hace hoy
 
 - Abre una foto (JPEG, PNG, WebP; HEIC solo en Safari) respetando la orientación EXIF.
-- Once efectos, cada uno simulado por etapas físicas y con sus propios ajustes:
+- 24 efectos, cada uno simulado por etapas físicas y con sus propios ajustes:
   - **Retrato 400:** negativo color suave, halación roja en luces fuertes, grano por capa de color.
   - **Diario 200:** negativo de consumo con colores vivos y sombras algo verdes.
   - **Cine 500T:** negativo de cine para tungsteno, sombras azul verdosas y halación roja intensa.
@@ -42,9 +42,22 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
     película de consumo y fecha naranja impresa en la película.
   - **CCD 2000:** compacta digital de unos 3 MP con ruido de color, nitidez exagerada, borde morado en luces
     quemadas y compresión JPEG real (DCT 8 x 8 y color 4:2:0).
+  - **Placa de color 1907:** placa de vidrio con mosaico de granos de almidón naranjos, verdes y violetas; imagen
+    suave y oscura, con manchas en las orillas y máscara de papel negro opcional.
+  - **Cámara de cajón 1950:** blanco y negro cálido con lente de una sola pieza, nítido solo al centro, y copia
+    de orilla dentada sobre una hoja negra de álbum.
+  - **Juguete 6×6:** foto cuadrada de cámara de plástico: pálida, sombras azules, esquinas que se pierden en
+    negro y doble exposición opcional.
+  - **Ojo de pez:** imagen redonda inflada al centro, con el tubo del lente alrededor.
+  - **Cámara de consola 1998:** 128 × 112 píxeles, cuatro tonos con trama ordenada y cinco paletas.
+  - **Visión nocturna:** cámara de video de los 90 en modo infrarrojo, grabada en cinta.
+  - **Escena de cine:** recorte 1,85, 2,39 o 2,76, destellos anamórficos azules, sombras verde azuladas con
+    piel cálida, halación y franjas negras opcionales.
 - En las películas: fugas de luz, polvo y rayas del escaneo (claros en negativos, oscuros en positivos),
   años (el colorante cian se pierde y la base amarillea) y borde de película de 35 mm con perforaciones.
-- Galería con miniaturas de la propia foto, comparación antes/después y lupa al 100 % (clic en la foto).
+- Hoja de contacto con miniaturas de la propia foto, comparación arrastrando una línea sobre la foto y vista
+  al 100 % (clic en la foto).
+- Se puede instalar como aplicación y abrir sin conexión (`public/sw.js`, `src/install.ts`).
 - Exporta a **resolución completa** en JPEG, PNG o WebP, procesando por mosaicos de 2048 px.
 
 - **En movimiento (VHS y Tele de tubo):** la vista puede animarse (ruido nuevo en cada cuadro, banda de tracking
@@ -60,6 +73,11 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
 - Shaders WGSL en `src/gpu/`: `common.wgsl` (color y ruido), `text.wgsl` (dígitos de siete segmentos),
   `glow.wgsl` (halación, difusión y suavidad), `vhs.wgsl` (cadena de video), `ccd.wgsl` (cámara y JPEG)
   y `final.wgsl` (pase final por píxel). Los efectos y sus ajustes están en `src/effects.ts`.
+- El color de las películas se satura por densidad de colorantes (`dyeSat`): los colores fuertes se oscurecen, como
+  en la película, en vez de encenderse.
+- En WebGL2 el pase final se compila por efecto (`FX_ID`), así el compilador descarta el código de los demás.
+- El ojo de pez deforma la foto: su fórmula está en `fishMap` (shaders) y en `fishRegion` (`backend.ts`), y las dos
+  tienen que coincidir para que la exportación por mosaicos no deje costuras.
 - Todo se procesa en luz lineal y con parámetros relativos al tamaño del cuadro, así la vista previa,
   la lupa y la exportación dan el mismo resultado.
 - Lo que necesita vecinos lejanos (halación, cuadro de video, imagen de la cámara) se calcula una vez para la
@@ -81,3 +99,8 @@ que tienen casi todos los navegadores actuales.
 
 Cada push a `main` compila y publica el sitio en GitHub Pages con el flujo
 `.github/workflows/deploy.yml`. En la configuración del repo, Pages debe usar **GitHub Actions** como origen.
+
+## Créditos
+
+- Foto de ejemplo: *Chelsea*, de Stéfan van der Walt (CC0), incluida en scikit-image.
+- Tipografía: Archivo, de Omnibus-Type (SIL Open Font License, en `src/fuentes/`).
