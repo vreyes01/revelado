@@ -16,7 +16,6 @@ const compareBtn = $<HTMLButtonElement>('compare');
 const splitInput = $<HTMLInputElement>('split');
 const zoomBtn = $<HTMLButtonElement>('zoom');
 const exportBtn = $<HTMLButtonElement>('export');
-const info = $('info');
 const progress = $('progress');
 const bar = $('bar');
 const formatSel = $<HTMLSelectElement>('format');
@@ -381,10 +380,10 @@ function previewFit(): number {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const maxW = Math.max(200, stage.width * dpr);
   const maxH = Math.max(200, stage.height * dpr);
-  // Se reserva espacio para el marco más alto (instantánea: 107/79 del lado corto).
+  // Los efectos con marco son más altos que la foto: ahí se achica al mostrarla.
   // En modo software se limita más, porque cada píxel cuesta mucho.
   const cap = engine!.software ? 1280 : 2048;
-  return Math.min(1, maxW / W, maxH / (H * 1.1), cap / Math.max(W, H));
+  return Math.min(1, maxW / W, maxH / H, cap / Math.max(W, H));
 }
 
 function sizeCanvasToPreview() {
@@ -465,10 +464,8 @@ async function loadFile(file: File) {
   exportBtn.disabled = false;
   await buildPreview();
   await buildThumbs();
-  const mp = (bmp.width * bmp.height) / 1e6;
-  info.textContent = `${bmp.width} × ${bmp.height} px (${mp.toFixed(1)} MP)`;
   if (engine.software) setStatus('Listo, pero el navegador dibuja sin la tarjeta gráfica y va lento. Activa la aceleración por hardware en su configuración.', 'warn');
-  else setStatus('Elige un efecto en la hoja de abajo. Haz clic en la foto para verla al 100 %.');
+  else setStatus(`${bmp.width} × ${bmp.height} px. Elige un efecto en la hoja de contacto.`);
 }
 
 /** Quita la foto actual y vuelve a la pantalla de inicio, sin recargar el sitio. */
@@ -488,7 +485,6 @@ function clearImage() {
   document.body.dataset.foto = 'no';
   drop.hidden = false;
   exportBtn.disabled = true;
-  info.textContent = '';
   for (const fx of EFFECTS) {
     thumbCanvas[fx.id].hidden = true;
     thumbImg[fx.id].hidden = false;
@@ -653,11 +649,11 @@ async function init() {
   if (engine.software && engine.kind === 'webgl2') {
     setStatus('El navegador está dibujando sin la tarjeta gráfica, por eso va lento. Activa la aceleración por hardware en la configuración del navegador (en Opera GX: Configuración > Navegador > Sistema) y reinícialo.', 'warn');
   } else if (engine.kind === 'webgl2') {
-    setStatus(forceGL ? 'Tarjeta gráfica lista, con WebGL2 forzado.' : 'Tarjeta gráfica lista.');
+    setStatus(forceGL ? 'Usando WebGL2.' : '');
   } else if (engine.software) {
     setStatus('Este navegador no entrega la tarjeta gráfica: los efectos funcionan, pero más lento.', 'warn');
   } else {
-    setStatus('Tarjeta gráfica lista.');
+    setStatus('');
   }
 
   // Se vacía el valor después de leerlo, para poder volver a elegir el mismo archivo.

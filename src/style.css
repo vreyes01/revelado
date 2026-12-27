@@ -133,7 +133,7 @@ body[data-foto='no'] .layout { grid-template-columns: minmax(0, 1fr); grid-templ
 
 /* Regla: la rayita vertical marca el valor de fábrica; doble clic vuelve a él. */
 input[type='range'] {
-  --track: #000; --def: -10%;
+  --track: #000; --def: -1;
   appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; display: block;
   background-image: linear-gradient(var(--track), var(--track)), linear-gradient(var(--track), var(--track));
   background-size: 100% 1px, 1px 9px; background-repeat: no-repeat;
@@ -157,12 +157,14 @@ select, input[type='number'], input[type='date'] {
 }
 .pair { display: flex; gap: 10px; }
 .pair > * { flex: 1; min-width: 0; }
-.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); }
-.field select, .field input { width: 100%; }
+.field { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+.field select, .field input { flex: 1; min-width: 0; width: 100%; }
+#motionRow .btn { flex: 1; }
+#motionRow .check { flex-basis: 100%; }
 
 .export.with-photo {
   display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: auto;
-  position: sticky; bottom: 0; padding: 14px 20px 16px; background: var(--paper); border-top: 1px solid var(--paper-line);
+  position: sticky; bottom: 0; padding: 12px 20px 14px; background: var(--paper); border-top: 1px solid var(--paper-line);
 }
 .progress { height: 5px; background: var(--paper-line); }
 .bar { height: 100%; width: 0; background: #000; transition: width 0.15s; }
@@ -251,6 +253,7 @@ dialog h2 { font-size: 23px; font-weight: 640; font-stretch: 108%; }
   .thumb { height: 70px; }
   .loop { height: 92px; }
   .panel { overflow: visible; }
+  .export.with-photo { padding-bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

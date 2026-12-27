@@ -89,7 +89,7 @@ export interface EffectDef {
 }
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
-const ev = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`;
+const ev = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2).replace('.', ',')} EV`;
 const temp = (v: number) => (Math.abs(v) < 0.005 ? 'neutra' : v > 0 ? `cálida ${pct(v)}` : `fría ${pct(-v)}`);
 
 /** Nombres de las combinaciones de tintas de la risografía (mismo orden que el shader). */
@@ -104,7 +104,7 @@ const S = {
   exposure: { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, format: ev },
   temperature: { key: 'temperature', label: 'Temperatura', min: -1, max: 1, step: 0.01, format: temp },
   grain: { key: 'grain', label: 'Grano', min: 0, max: 2, step: 0.01, format: pct },
-  grainSize: { key: 'grainSize', label: 'Tamaño del grano', min: 0.5, max: 2.5, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  grainSize: { key: 'grainSize', label: 'Tamaño del grano', min: 0.5, max: 2.5, step: 0.01, format: (v) => `${v.toFixed(2).replace('.', ',')}×` },
   halation: { key: 'halation', label: 'Halación', min: 0, max: 2, step: 0.01, format: pct },
   bloom: { key: 'bloom', label: 'Brillo difuso', min: 0, max: 2, step: 0.01, format: pct },
   vignette: { key: 'vignette', label: 'Viñeta', min: 0, max: 1.5, step: 0.01, format: pct },
@@ -133,11 +133,11 @@ const S = {
   collodion: { key: 'chemistry', label: 'Colodión disparejo', min: 0, max: 1, step: 0.01, format: pct },
   plateEdge: { key: 'gate', label: 'Orillas de la placa', min: 0, max: 1, step: 0.01, format: pct },
   rust: { key: 'tone', label: 'Años y óxido', min: 0, max: 1, step: 0.01, format: pct },
-  dot: { key: 'dot', label: 'Tamaño del punto', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  dot: { key: 'dot', label: 'Tamaño del punto', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2).replace('.', ',')}×` },
   inkColor: { key: 'inkColor', label: 'Color', min: 0, max: 1, step: 0.01, format: pct },
   misreg: { key: 'misreg', label: 'Registro corrido', min: 0, max: 1, step: 0.01, format: pct },
   dotGain: { key: 'dotGain', label: 'Tinta corrida', min: 0, max: 1, step: 0.01, format: pct },
-  grainDot: { key: 'dot', label: 'Tamaño del grano', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  grainDot: { key: 'dot', label: 'Tamaño del grano', min: 0.5, max: 3, step: 0.01, format: (v) => `${v.toFixed(2).replace('.', ',')}×` },
   uneven: { key: 'dotGain', label: 'Tinta despareja', min: 0, max: 1, step: 0.01, format: pct },
   palette: { key: 'palette', label: 'Tintas', min: 0, max: 4, step: 1, format: (v) => RISO_PALETTES[Math.round(v)] ?? '' },
   paperAge: { key: 'tone', label: 'Papel amarillento', min: 0, max: 1, step: 0.01, format: pct },
@@ -152,9 +152,9 @@ const S = {
   fish: { key: 'curvature', label: 'Curvatura del lente', min: 0, max: 1, step: 0.01, format: pct },
   ghost: { key: 'composite', label: 'Doble exposición', min: 0, max: 1, step: 0.01, format: pct },
   starch: { key: 'grain', label: 'Mosaico de color', min: 0, max: 1.5, step: 0.01, format: pct },
-  starchSize: { key: 'dot', label: 'Tamaño del mosaico', min: 0.6, max: 3, step: 0.01, format: (v) => `${v.toFixed(2)}×` },
+  starchSize: { key: 'dot', label: 'Tamaño del mosaico', min: 0.6, max: 3, step: 0.01, format: (v) => `${v.toFixed(2).replace('.', ',')}×` },
   stains: { key: 'chemistry', label: 'Manchas de la placa', min: 0, max: 1, step: 0.01, format: pct },
-  pixel: { key: 'dot', label: 'Tamaño del píxel', min: 0.5, max: 2, step: 0.05, format: (v) => `${v.toFixed(2)}×` },
+  pixel: { key: 'dot', label: 'Tamaño del píxel', min: 0.5, max: 2, step: 0.05, format: (v) => `${v.toFixed(2).replace('.', ',')}×` },
   consolePal: { key: 'palette', label: 'Paleta', min: 0, max: 4, step: 1, format: (v) => CONSOLE_PALETTES[Math.round(v)] ?? '' },
   contrast: { key: 'chemistry', label: 'Contraste', min: 0, max: 1, step: 0.01, format: pct },
   edges: { key: 'sharpen', label: 'Realce de bordes', min: 0, max: 2, step: 0.01, format: pct },
