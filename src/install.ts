@@ -23,7 +23,7 @@ function steps(): string {
   if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR/.test(ua)) {
     return '<p>En Safari, abre el menú <b>Archivo</b> y elige <b>Agregar al Dock</b>.</p>';
   }
-  return `<p>Este navegador no ofrece instalar el sitio con un botón. En el computador funciona así:</p>
+  return `<p>Si ves un ícono de instalar en la barra de direcciones, úsalo. Si no aparece, este navegador no instala sitios y puedes hacerlo así:</p>
     <ol><li>Copia la dirección y ábrela en Chrome o Edge.</li><li>Toca <b>Instalar</b> ahí mismo.</li></ol>
     <p>La aplicación queda con su propio ícono y ventana. Aquí puedes seguir usando el sitio igual que siempre.</p>`;
 }

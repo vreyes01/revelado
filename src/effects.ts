@@ -336,7 +336,7 @@ export const EFFECTS: EffectDef[] = [
     id: 23, name: 'Escena de cine',
     description: 'Un fotograma de película completo: formato panorámico, destellos azules a lo ancho, sombras verde azuladas, piel cálida y franjas negras si las quieres.',
     sliders: [S.intensity, S.exposure, S.ratio, S.framePos, S.grade, S.flare, S.halation, S.bloom, S.grain, S.vignette, S.temperature],
-    defaults: { ratio: 1, framePos: 0, chemistry: 0.8, flash: 0.7, halation: 0.7, bloom: 0.8, grain: 0.8, vignette: 0.4, border: 0 },
+    defaults: { ratio: 1, framePos: 0, chemistry: 0.9, flash: 0.7, halation: 0.7, bloom: 0.8, grain: 0.8, vignette: 0.4, border: 0 },
     hasDate: false, aux: 'cine', canBorder: true, scene: true,
   },
 ];

@@ -405,7 +405,7 @@ vec3 filmPath(uint fx, vec2 srcP, vec2 uvImg, vec2 uvSrc, vec2 pf, vec2 imgLocal
   film *= mix(e.shadowTint, e.highTint, smoothstep(0.02, 0.5, lf));
 
   if (fx == FX_ESCENA) {
-    vec3 split = mix(vec3(0.74, 1.02, 1.20), vec3(1.10, 1.0, 0.83), smoothstep(0.03, 0.62, lf));
+    vec3 split = mix(vec3(0.62, 1.02, 1.26), vec3(1.13, 1.0, 0.80), smoothstep(0.02, 0.50, lf));
     film *= mix(vec3(1.0), split, u.h.w);
   }
   if (fx == FX_CAJON) {

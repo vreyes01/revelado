@@ -226,7 +226,7 @@ function buildControls() {
       // El formato y el encuadre de cine cambian el tamaño de la salida.
       if (s.key === 'ratio' || s.key === 'framePos') {
         if (loupe) closeLoupe();
-        else sizeCanvasToPreview();
+        else refit();
       }
       requestFrame();
     };
@@ -270,7 +270,7 @@ function selectEffect(fx: EffectDef) {
   hero.alt = `Foto de ejemplo de un gato con el efecto ${fx.name}`;
   buildControls();
   if (loupe) closeLoupe();
-  else sizeCanvasToPreview();
+  else refit();
   requestFrame();
 }
 
@@ -373,17 +373,27 @@ function room(): { width: number; height: number } {
   return { width: Math.max(120, table.clientWidth), height: Math.max(120, table.clientHeight) };
 }
 
+/**
+ * Ajusta la vista al efecto actual. Los que recortan (cine, cuadrados) usan otra parte de la
+ * mesa: si la escala que conviene cambia, se rehace la vista previa para que no pierda nitidez.
+ */
+function refit() {
+  if (!engine || !fullBitmap) return;
+  sizeCanvasToPreview();
+  if (Math.abs(previewFit() / previewScale - 1) > 0.04) buildPreview();
+}
+
 /** Escala de la vista previa: el espacio disponible en píxeles reales de pantalla. */
 function previewFit(): number {
   const [W, H] = engine!.fullSize;
+  const [OW, OH] = engine!.outputSize(current, params[current.id]);
   const stage = room();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const maxW = Math.max(200, stage.width * dpr);
   const maxH = Math.max(200, stage.height * dpr);
-  // Los efectos con marco son más altos que la foto: ahí se achica al mostrarla.
   // En modo software se limita más, porque cada píxel cuesta mucho.
   const cap = engine!.software ? 1280 : 2048;
-  return Math.min(1, maxW / W, maxH / H, cap / Math.max(W, H));
+  return Math.min(1, maxW / OW, maxH / OH, cap / Math.max(W, H));
 }
 
 function sizeCanvasToPreview() {
@@ -398,24 +408,39 @@ function sizeCanvasToPreview() {
   canvas.style.height = `${(canvas.height * Math.min(1, fitScale)) / dpr}px`;
 }
 
+let previewRun = 0;
 async function buildPreview() {
   if (!engine || !fullBitmap) return;
+  const run = ++previewRun;
+  const photo = fullBitmap;
   const s0 = previewFit();
-  const pw = Math.max(1, Math.round(fullBitmap.width * s0));
-  const ph = Math.max(1, Math.round(fullBitmap.height * s0));
-  const bmp = await createImageBitmap(fullBitmap, { resizeWidth: pw, resizeHeight: ph, resizeQuality: 'high' });
-  if (previewTex) engine.freeSource(previewTex);
-  previewTex = engine.makeSource(bmp);
-  previewScale = pw / fullBitmap.width;
-  bmp.close();
+  const pw = Math.max(1, Math.round(photo.width * s0));
+  const ph = Math.max(1, Math.round(photo.height * s0));
   // Copia más chica para dibujar mientras se arrastran los controles.
   const f = engine.software ? 0.35 : 0.5;
   const dw = Math.max(1, Math.round(pw * f)), dh = Math.max(1, Math.round(ph * f));
-  const dbmp = await createImageBitmap(fullBitmap, { resizeWidth: dw, resizeHeight: dh, resizeQuality: 'medium' });
+  let bmps: ImageBitmap[];
+  try {
+    bmps = await Promise.all([
+      createImageBitmap(photo, { resizeWidth: pw, resizeHeight: ph, resizeQuality: 'high' }),
+      createImageBitmap(photo, { resizeWidth: dw, resizeHeight: dh, resizeQuality: 'medium' }),
+    ]);
+  } catch (e) {
+    if (photo !== fullBitmap) return; // la foto se quitó mientras tanto
+    throw e;
+  }
+  // Si entretanto se pidió otra vista o se cambió la foto, esta ya no sirve.
+  if (run !== previewRun || photo !== fullBitmap) {
+    bmps.forEach((b) => b.close());
+    return;
+  }
+  if (previewTex) engine.freeSource(previewTex);
   if (draftTex) engine.freeSource(draftTex);
-  draftTex = engine.makeSource(dbmp);
-  draftScale = dw / fullBitmap.width;
-  dbmp.close();
+  previewTex = engine.makeSource(bmps[0]);
+  previewScale = pw / photo.width;
+  draftTex = engine.makeSource(bmps[1]);
+  draftScale = dw / photo.width;
+  bmps.forEach((b) => b.close());
   if (!loupe) sizeCanvasToPreview();
   requestFrame();
 }
@@ -498,7 +523,8 @@ function closeLoupe() {
   loupeTex = null;
   canvas.classList.remove('loupe');
   zoomBtn.setAttribute('aria-pressed', 'false');
-  sizeCanvasToPreview();
+  setStatus('');
+  refit();
   requestFrame();
 }
 
@@ -730,7 +756,7 @@ async function init() {
     params[current.id] = defaultsFor(current);
     buildControls();
     if (loupe) closeLoupe();
-    else sizeCanvasToPreview();
+    else refit();
     requestFrame();
     drawThumb(current);
   });
@@ -738,9 +764,9 @@ async function init() {
   // Cambios de geometría (borde de película, 4:3): cambia el tamaño de salida.
   const geometryChanged = () => {
     if (loupe) closeLoupe();
-    else sizeCanvasToPreview();
+    else refit();
     requestFrame();
-    drawThumbs();
+    drawThumb(current);
   };
   borderBox.addEventListener('change', () => { params[current.id].border = borderBox.checked ? 1 : 0; geometryChanged(); });
   ratioBox.addEventListener('change', () => { params[current.id].ratio43 = ratioBox.checked ? 1 : 0; geometryChanged(); });

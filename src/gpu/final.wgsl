@@ -467,7 +467,7 @@ fn filmPath(fx: u32, srcP: vec2f, uvImg: vec2f, uvSrc: vec2f, pf: vec2f, imgLoca
   film *= mix(e.shadowTint, e.highTint, smoothstep(0.02, 0.5, lf));
 
   if (fx == FX_ESCENA) {
-    let split = mix(vec3f(0.74, 1.02, 1.20), vec3f(1.10, 1.0, 0.83), smoothstep(0.03, 0.62, lf));
+    let split = mix(vec3f(0.62, 1.02, 1.26), vec3f(1.13, 1.0, 0.80), smoothstep(0.02, 0.50, lf));
     film *= mix(vec3f(1.0), split, u.h.w);
   }
   if (fx == FX_CAJON) {
