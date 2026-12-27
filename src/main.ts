@@ -255,12 +255,19 @@ function buildControls() {
   $('effectDesc').textContent = current.description;
 }
 
+/** Nombre y descripción del efecto junto a la foto de ejemplo. */
+function showCaption() {
+  $('captionName').textContent = current.name;
+  $('captionDesc').textContent = current.description;
+}
+
 function selectEffect(fx: EffectDef) {
   if (busy) return;
   current = fx;
   markCurrent();
   hero.classList.remove('developing');
   hero.src = example(fx, 'grande');
+  showCaption();
   hero.alt = `Foto de ejemplo de un gato con el efecto ${fx.name}`;
   buildControls();
   if (loupe) closeLoupe();
@@ -608,6 +615,7 @@ async function doClip(kind: 'video' | 'gif') {
 async function init() {
   hero.src = example(current, 'grande');
   hero.classList.add('developing');
+  showCaption();
   setupInstall((t) => setStatus(t));
   initDate();
   buildGallery();
@@ -625,8 +633,10 @@ async function init() {
     const gl = GLEngine.create(canvas);
     if (typeof gl !== 'string') res = gl;
   }
+  if (new URLSearchParams(location.search).has('prueba')) res = new (await import('./prueba')).FakeEngine();
   if (typeof res === 'string') {
-    setStatus(`${gpuProblem} ${res}`, 'error');
+    console.warn(gpuProblem, res);
+    setStatus('Este navegador no deja usar la tarjeta gráfica, y sin ella los efectos no funcionan. Activa la aceleración por hardware en su configuración o abre el sitio en otro navegador.', 'error');
     drop.classList.add('disabled');
     return;
   }

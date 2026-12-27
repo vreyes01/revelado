@@ -319,7 +319,7 @@ export const EFFECTS: EffectDef[] = [
     hasDate: false, aux: 'film', square: true, fisheye: true,
   },
   {
-    id: 22, name: 'Cámara de consola 1998',
+    id: 22, name: 'Consola 1998',
     description: 'La camarita que se enchufaba en la consola portátil: 128 × 112 píxeles, cuatro tonos con trama y bordes marcados.',
     sliders: [S.intensity, S.exposure, S.consolePal, S.pixel, S.contrast, S.edges, S.sensorNoise, S.vignette],
     defaults: { chemistry: 0.5, sharpen: 1, noise: 0.8, vignette: 0.4, palette: 0, dot: 1 },

@@ -49,7 +49,7 @@ Las fotos se procesan en el equipo de quien usa el sitio: nunca se suben a ning�
   - **Juguete 6×6:** foto cuadrada de cámara de plástico: pálida, sombras azules, esquinas que se pierden en
     negro y doble exposición opcional.
   - **Ojo de pez:** imagen redonda inflada al centro, con el tubo del lente alrededor.
-  - **Cámara de consola 1998:** 128 × 112 píxeles, cuatro tonos con trama ordenada y cinco paletas.
+  - **Consola 1998:** cámara de consola portátil: 128 × 112 píxeles, cuatro tonos con trama ordenada y cinco paletas.
   - **Visión nocturna:** cámara de video de los 90 en modo infrarrojo, grabada en cinta.
   - **Escena de cine:** recorte 1,85, 2,39 o 2,76, destellos anamórficos azules, sombras verde azuladas con
     piel cálida, halación y franjas negras opcionales.

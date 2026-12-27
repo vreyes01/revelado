@@ -73,6 +73,9 @@ body[data-foto='no'] .with-photo { display: none; }
 .panel { grid-area: panel; }
 .sheet { grid-area: sheet; min-width: 0; }
 
+body[data-foto='no'] .panel { display: none; }
+body[data-foto='no'] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'stage' 'sheet'; }
+
 /* ---------- La foto ---------- */
 .table {
   flex: 1; min-height: 0; margin: 6px 24px 0; display: flex; align-items: center; justify-content: center;
@@ -108,6 +111,9 @@ body[data-foto='no'] .with-photo { display: none; }
 .intro-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 16px; }
 .intro-actions .btn { min-height: 46px; padding-inline: 20px; font-size: 16px; }
 .intro p { font-size: 14.5px; max-width: 40ch; }
+.caption { margin-top: 26px; padding-top: 16px; border-top: 1px solid #a3a3a3; min-height: 128px; }
+.caption h2 { font-size: 18px; font-weight: 640; font-stretch: 108%; }
+.intro .caption p { margin-top: 4px; max-width: 46ch; }
 .drop.disabled .intro-actions { opacity: 0.45; pointer-events: none; }
 
 /* ---------- Ajustes en papel ---------- */
