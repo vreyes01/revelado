@@ -655,7 +655,6 @@ async function init() {
     const gl = GLEngine.create(canvas);
     if (typeof gl !== 'string') res = gl;
   }
-  if (new URLSearchParams(location.search).has('prueba')) res = new (await import('./prueba')).FakeEngine();
   if (typeof res === 'string') {
     console.warn(gpuProblem, res);
     setStatus('Este navegador no deja usar la tarjeta gráfica, y sin ella los efectos no funcionan. Activa la aceleración por hardware en su configuración o abre el sitio en otro navegador.', 'error');
